@@ -9,4 +9,9 @@ public record UpdateCredentialsRequest(
         @NotBlank(message = "Password is required")
         String password
 ) {
+    // Spring logs bodies with toString() at DEBUG level: keep the secret out of it.
+    @Override
+    public String toString() {
+        return "UpdateCredentialsRequest{username='" + username + "', password='[PROTECTED]'}";
+    }
 }

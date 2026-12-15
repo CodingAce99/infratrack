@@ -32,6 +32,6 @@ public final class EncodedPassword {
 
     @Override
     public String toString() {
-        return value;
+        return "[PROTECTED]";
     }
 }
