@@ -12,8 +12,8 @@ const PADDING = 1;
 /**
  * Pure presentational sparkline. Renders a custom SVG path (no chart library)
  * from the `buildSparklinePath` pure function, and a stable empty state when
- * there are fewer than two data points. The scale is fixed to 0-100%. The line color is driven by the
- * `color` input so a parent gauge can pass its threshold color through.
+ * there are fewer than two data points. The scale is fixed to 0-100%, so cards are comparable.
+ * The colour comes from the parent, which knows the threshold band.
  */
 @Component({
   selector: 'app-sparkline',
@@ -29,7 +29,6 @@ const PADDING = 1;
         [attr.aria-label]="summary()"
       >
         <title>{{ summary() }}</title>
-        <line class="sparkline__bound" x1="0" x2="100" [attr.y1]="padding" [attr.y2]="padding" />
         <line
           class="sparkline__bound"
           x1="0"
@@ -38,11 +37,16 @@ const PADDING = 1;
           [attr.y2]="viewHeight - padding"
         />
         <path
+          class="sparkline__area"
+          [attr.d]="d + ' L' + viewWidth + ' ' + viewHeight + ' L0 ' + viewHeight + ' Z'"
+          [attr.fill]="color()"
+        />
+        <path
           class="sparkline__line"
           [attr.d]="d"
           [attr.stroke]="color()"
           fill="none"
-          stroke-width="2"
+          stroke-width="1.5"
           vector-effect="non-scaling-stroke"
           stroke-linecap="round"
           stroke-linejoin="round"
@@ -57,30 +61,32 @@ const PADDING = 1;
       .sparkline {
         display: block;
         width: 100%;
-        height: 32px;
+        height: 40px;
       }
       .sparkline__bound {
-        stroke: var(--border-strong);
+        stroke: var(--border-subtle);
         stroke-width: 1;
         vector-effect: non-scaling-stroke;
+      }
+      .sparkline__area {
+        opacity: 0.14;
       }
       .sparkline__line {
         transition: stroke 0.3s ease;
       }
       .sparkline__empty {
         display: block;
-        height: 32px;
-        font-family: var(--font-mono);
-        font-size: 0.6875rem;
+        height: 40px;
+        font-size: 0.8125rem;
         color: var(--text-muted);
-        line-height: 32px;
+        line-height: 40px;
       }
     `,
   ],
 })
 export class SparklineComponent {
   readonly data = input.required<number[]>();
-  readonly color = input<string>('#4ade80');
+  readonly color = input<string>('var(--metric-ok)');
   readonly label = input<string>('Metric');
 
   readonly viewWidth = VIEW_WIDTH;

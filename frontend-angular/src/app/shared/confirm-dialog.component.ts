@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import {
+  afterNextRender,
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  input,
+  output,
+  viewChild,
+} from '@angular/core';
 
 /**
  * Pure presentational confirmation dialog. Receives a `message` input and
@@ -10,6 +18,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
 @Component({
   selector: 'app-confirm-dialog',
   standalone: true,
+  host: { '(document:keydown.escape)': 'cancel.emit()' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div
@@ -21,14 +30,16 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
         class="confirm-dialog"
         role="alertdialog"
         aria-modal="true"
+        aria-label="Confirm deletion"
         data-testid="confirm-dialog"
         (click)="onBodyClick($event)"
       >
         <p class="confirm-dialog__message" data-testid="confirm-message">{{ message() }}</p>
         <div class="confirm-dialog__actions">
           <button
+            #cancelButton
             type="button"
-            class="confirm-dialog__cancel"
+            class="btn btn--quiet"
             data-testid="cancel-button"
             (click)="cancel.emit()"
           >
@@ -36,7 +47,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
           </button>
           <button
             type="button"
-            class="confirm-dialog__confirm"
+            class="btn btn--danger"
             data-testid="confirm-button"
             (click)="confirm.emit()"
           >
@@ -55,11 +66,12 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
         align-items: center;
         justify-content: center;
         z-index: 50;
-        background: rgba(0, 0, 0, 0.6);
+        padding: var(--spacing-md);
+        background: rgb(5 7 10 / 0.72);
       }
       .confirm-dialog {
         background: var(--bg-card);
-        border: 1px solid var(--border-subtle);
+        border: 1px solid var(--border-strong);
         border-radius: var(--radius);
         padding: var(--spacing-lg);
         width: 100%;
@@ -68,33 +80,12 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
       .confirm-dialog__message {
         margin: 0 0 var(--spacing-md);
         color: var(--text-primary);
-        font-size: 0.875rem;
+        font-size: 0.9375rem;
       }
       .confirm-dialog__actions {
         display: flex;
         justify-content: flex-end;
         gap: var(--spacing-md);
-      }
-      .confirm-dialog__cancel {
-        background: transparent;
-        border: none;
-        color: var(--text-secondary);
-        font-size: 0.875rem;
-      }
-      .confirm-dialog__cancel:hover {
-        color: var(--text-primary);
-        text-decoration: underline;
-      }
-      .confirm-dialog__confirm {
-        background: var(--danger);
-        border: none;
-        border-radius: var(--radius-sm);
-        color: #fff;
-        font-size: 0.875rem;
-        padding: 0.5rem 1rem;
-      }
-      .confirm-dialog__confirm:hover {
-        background: var(--danger-hover);
       }
     `,
   ],
@@ -103,6 +94,13 @@ export class ConfirmDialogComponent {
   readonly message = input.required<string>();
   readonly confirm = output<void>();
   readonly cancel = output<void>();
+
+  private readonly cancelButton = viewChild.required<ElementRef<HTMLElement>>('cancelButton');
+
+  constructor() {
+    // The safe option has the focus, so pressing Enter twice does not delete.
+    afterNextRender(() => this.cancelButton().nativeElement.focus());
+  }
 
   /** Backdrop click closes the dialog as a cancel. */
   onBackdropClick(_event: MouseEvent): void {

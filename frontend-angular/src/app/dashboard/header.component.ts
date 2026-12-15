@@ -1,54 +1,34 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+
+import { AuthUser } from '../core/models';
+import { BrandMarkComponent } from '../shared/brand-mark.component';
 
 /**
- * Dashboard header. Presentational coordination component showing the active
- * asset count, API connection indicator, current user, logout trigger, and
- * role-gated "+ Add Asset" trigger.
- *
- * The connection indicator exposes a `data-connected` attribute (`true`/`false`)
- * so the theme can apply the connected (green) / disconnected (gray) dot color
- * without tests coupling to CSS class names. Auth state is received through
- * inputs so the header stays presentational; it never reads `AuthService`
- * directly.
+ * Top bar: brand, connection with the API, and the current session. Presentational: it
+ * receives the session through inputs and never reads `AuthService`.
  */
 @Component({
   selector: 'app-header',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [BrandMarkComponent],
   template: `
     <header class="header" data-testid="dashboard-header">
-      <div class="header__left">
+      <div class="header__inner">
+        <app-brand-mark />
         <span
           class="header__connection"
+          role="status"
           data-testid="connection-indicator"
           [attr.data-connected]="isConnected()"
-          [attr.aria-label]="isConnected() ? 'API connected' : 'API disconnected'"
-        ></span>
-        <span class="header__count" data-testid="asset-count">{{ assetCount() }} assets</span>
-      </div>
-      <div class="header__actions">
-        @if (username()) {
-          <span class="header__user" data-testid="current-user">
-            {{ username() }}
-          </span>
-          <button
-            type="button"
-            class="header__logout"
-            data-testid="logout-button"
-            (click)="logout.emit()"
-          >
-            Logout
-          </button>
-        }
+        >{{ isConnected() ? 'Connected' : 'Connection lost' }}</span>
 
-        @if (canManage()) {
-          <button
-            type="button"
-            class="header__add"
-            data-testid="add-asset-button"
-            (click)="addAsset.emit()"
-          >
-            + Add Asset
+        @if (user(); as u) {
+          <span class="header__user" data-testid="current-user">
+            {{ u.username }} <span class="header__role">{{ roleLabel() }}</span>
+          </span>
+          <button type="button" class="btn btn--quiet" data-testid="logout-button" (click)="logout.emit()">
+            Log out
           </button>
         }
       </div>
@@ -56,80 +36,77 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
   `,
   styles: [
     `
+      :host {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        display: block;
+      }
       .header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: var(--spacing-md) 0;
-        gap: var(--spacing-md);
+        border-bottom: 1px solid var(--border-subtle);
+        background: var(--bg-card);
       }
-      .header__left {
+      .header__inner {
         display: flex;
         align-items: center;
-        gap: var(--spacing-sm);
-      }
-      .header__actions {
-        display: flex;
-        align-items: center;
-        gap: var(--spacing-sm);
-        flex-wrap: wrap;
-        justify-content: flex-end;
+        gap: 20px;
+        max-width: 1360px;
+        height: var(--topbar-height);
+        margin: 0 auto;
+        padding: 0 var(--spacing-xl);
       }
       .header__connection {
-        display: inline-block;
-        width: 10px;
-        height: 10px;
-        border-radius: 9999px;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        margin-right: auto;
+        font-size: 0.8125rem;
+        color: var(--text-muted);
       }
-      .header__connection[data-connected='true'] {
+      .header__connection::before {
+        content: '';
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
         background: var(--status-active);
       }
       .header__connection[data-connected='false'] {
-        background: var(--status-inactive);
+        color: var(--metric-warning);
       }
-      .header__count {
-        font-family: var(--font-mono);
-        font-size: 0.875rem;
-        color: var(--text-secondary);
+      .header__connection[data-connected='false']::before {
+        background: var(--metric-warning);
       }
       .header__user {
-        color: var(--text-secondary);
-        font-family: var(--font-mono);
-        font-size: 0.8125rem;
+        font-size: 0.875rem;
       }
-      .header__logout {
-        background: transparent;
-        color: var(--text-secondary);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-sm);
-        font-size: 0.8125rem;
-        font-weight: 600;
-        padding: 0.5rem 0.875rem;
+      .header__role {
+        margin-left: 4px;
+        color: var(--text-muted);
       }
-      .header__logout:hover {
-        color: var(--text-primary);
-        border-color: var(--text-secondary);
+      .btn {
+        margin-right: -14px;
       }
-      .header__add {
-        background: var(--accent);
-        color: #001018;
-        border: none;
-        border-radius: var(--radius-sm);
-        font-size: 0.8125rem;
-        font-weight: 600;
-        padding: 0.5rem 0.875rem;
+      @media (max-width: 40rem) {
+        .header__inner {
+          gap: 12px;
+          padding: 0 var(--spacing-md);
+        }
+        .header__role {
+          display: none;
+        }
       }
-      .header__add:hover {
-        background: var(--accent-hover);
+      @media (max-width: 23rem) {
+        .header__user {
+          display: none;
+        }
       }
     `,
   ],
 })
 export class HeaderComponent {
-  readonly assetCount = input.required<number>();
-  readonly isConnected = input<boolean>(false);
-  readonly canManage = input<boolean>(false);
-  readonly addAsset = output<void>();
-  readonly username = input<string | null>(null);
+  readonly isConnected = input(false);
+  readonly user = input<AuthUser | null>(null);
   readonly logout = output<void>();
+
+  readonly roleLabel = computed(() => (this.user()?.role === 'ADMIN' ? 'Administrator' : 'Read only'));
 }

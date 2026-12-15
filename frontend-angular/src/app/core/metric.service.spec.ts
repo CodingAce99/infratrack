@@ -19,7 +19,7 @@ describe('MetricService', () => {
   let httpMock: HttpTestingController;
 
   const historyUrl = (id: string) =>
-    `/api/v1/assets/${encodeURIComponent(id)}/metrics/history?limit=20`;
+    `/api/v1/assets/${encodeURIComponent(id)}/metrics/history?limit=60`;
 
   const snapshot = (over: Partial<MetricSnapshot> = {}): MetricSnapshot => ({
     assetId: 'a-1',

@@ -9,8 +9,8 @@ import { MetricSnapshot } from './models';
 /** Polling interval (milliseconds) for each per-asset metric history stream. */
 export const METRIC_POLL_INTERVAL_MS = 60_000;
 
-/** How many snapshots to keep per asset when polling the history endpoint. */
-export const METRIC_HISTORY_LIMIT = 20;
+/** Snapshots per asset: the last hour, at one reading per minute. */
+export const METRIC_HISTORY_LIMIT = 60;
 
 /**
  * Provides independent per-asset metric history streams.
@@ -38,7 +38,7 @@ export class MetricService {
     return timer(0, METRIC_POLL_INTERVAL_MS).pipe(
       switchMap(() =>
         this.http.get<MetricSnapshot[]>(this.historyUrl(assetId)).pipe(
-          // The API returns the newest snapshot first. Cards and sparklines read
+          // The API returns the newest snapshot first. Charts read
           // left to right, with the current value last.
           map((snapshots) => [...(snapshots ?? [])].reverse()),
           catchError((err: HttpErrorResponse) => {

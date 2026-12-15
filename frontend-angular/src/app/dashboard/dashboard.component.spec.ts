@@ -227,26 +227,23 @@ describe('DashboardComponent', () => {
     );
     expect(editButtons.length).toBe(2);
 
-    // Open edit on card 1.
+    const address = () =>
+      fixture.debugElement.queryAll(By.css('[data-testid="ip-input"]')).map((i) => i.nativeElement);
+
     editButtons[0].nativeElement.click();
     fixture.detectChanges();
-    expect(
-      fixture.debugElement.queryAll(By.css('app-edit-asset-panel')).length,
-    ).toBe(1);
+    expect(address().map((i) => i.value)).toEqual(['1.1.1.1']);
 
-    // Card 1 is now editing → its button became "Cancel", so exactly one
-    // edit button remains (card 2). Clicking it must move editing to card 2.
-    const editButtonsAfter = fixture.debugElement.queryAll(
-      By.css('[data-testid="edit-button"]'),
-    );
-    expect(editButtonsAfter.length).toBe(1);
-    editButtonsAfter[0].nativeElement.click();
+    // Half-typed text must not travel to the next asset.
+    address()[0].value = '7.7.7.7';
+    address()[0].dispatchEvent(new Event('input'));
+
+    editButtons[1].nativeElement.click();
     fixture.detectChanges();
+    expect(address().map((i) => i.value)).toEqual(['2.2.2.2']);
 
-    // Only ONE card should remain editing (card 2), proving the invariant.
-    expect(
-      fixture.debugElement.queryAll(By.css('app-edit-asset-panel')).length,
-    ).toBe(1);
+    fixture.debugElement.query(By.css('[data-testid="ip-save"]')).nativeElement.click();
+    expect(assetService.updateIp).toHaveBeenCalledOnceWith('a-2', { ipAddress: '2.2.2.2' });
   });
 
   it('60s refresh preserves an open modal and does not close it', fakeAsync(() => {
@@ -395,7 +392,7 @@ describe('DashboardComponent', () => {
     expect(emptyState.nativeElement.textContent).toContain(
       'No assets are currently available.',
     );
-    expect(emptyState.nativeElement.textContent).not.toContain('+ Add Asset');
+    expect(emptyState.nativeElement.textContent).not.toContain('Add the first one');
   });
 
   it('logs out and navigates to login when the header emits logout', () => {
@@ -442,5 +439,141 @@ describe('DashboardComponent', () => {
       By.css('[data-testid="connection-indicator"]'),
     );
     expect(dot.nativeElement.getAttribute('data-connected')).toBe('true');
+  });
+
+  describe('fleet overview', () => {
+    const base = { type: 'SERVER' as const, username: 'u' };
+    const fleet: Asset[] = [
+      { ...base, id: 'ok', name: 'alpha', ipAddress: '10.0.0.1', status: 'ACTIVE' },
+      { ...base, id: 'off', name: 'beta', ipAddress: '10.0.0.2', status: 'INACTIVE' },
+      { ...base, id: 'down', name: 'gamma', ipAddress: '10.0.0.3', status: 'ACTIVE', type: 'ROUTER' },
+    ];
+
+    function setupFleet() {
+      metricService.history$ = (id) =>
+        of(
+          id === 'ok'
+            ? [{ assetId: id, cpuUsage: 5, memoryUsage: 5, diskUsage: 5, collectedAt: new Date().toISOString() }]
+            : [],
+        );
+      const fixture = setup();
+      emitAssets(fleet);
+      fixture.detectChanges();
+      return fixture;
+    }
+    type Fixture = ReturnType<typeof setupFleet>;
+    const names = (f: Fixture) =>
+      f.debugElement.queryAll(By.css('[data-testid="asset-name"]')).map((n) => n.nativeElement.textContent.trim());
+    const click = (f: Fixture, id: string) => {
+      f.debugElement.query(By.css(`[data-testid="${id}"]`)).nativeElement.click();
+      f.detectChanges();
+    };
+    const search = (f: Fixture, text: string) => {
+      const box = f.debugElement.query(By.css('[data-testid="search-input"]')).nativeElement;
+      box.value = text;
+      box.dispatchEvent(new Event('input'));
+      f.detectChanges();
+    };
+    const panel = (f: Fixture) => f.debugElement.query(By.css('[data-testid="asset-panel"]'));
+
+    it('puts the assets that need attention first and says how many there are', () => {
+      const fixture = setupFleet();
+      expect(names(fixture)).toEqual(['gamma', 'alpha', 'beta']);
+      expect(
+        fixture.debugElement.query(By.css('[data-testid="fleet-sentence"]')).nativeElement.textContent,
+      ).toContain('1 asset needs attention.');
+    });
+
+    it('filters by condition, type and text together', () => {
+      const fixture = setupFleet();
+      click(fixture, 'summary-healthy');
+      expect(names(fixture)).toEqual(['alpha']);
+      click(fixture, 'summary-all');
+      click(fixture, 'type-ROUTER');
+      expect(names(fixture)).toEqual(['gamma']);
+      search(fixture, '10.0.0.1');
+      expect(names(fixture)).toEqual([]);
+      click(fixture, 'clear-filters');
+      expect(names(fixture).length).toBe(3);
+    });
+
+    it('keeps counting every asset while a filter hides some', () => {
+      const fixture = setupFleet();
+      search(fixture, 'alpha');
+      expect(
+        fixture.debugElement.query(By.css('[data-testid="summary-all"]')).nativeElement.textContent,
+      ).toContain('3');
+    });
+
+    it('opens the details of an asset and closes them with Escape', () => {
+      const fixture = setupFleet();
+      click(fixture, 'open-button');
+      expect(panel(fixture).nativeElement.textContent).toContain('gamma');
+
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      fixture.detectChanges();
+      expect(panel(fixture)).toBeNull();
+    });
+
+    it('closes the details when the asset disappears from the list', () => {
+      const fixture = setupFleet();
+      click(fixture, 'open-button');
+      emitAssets(fleet.filter((a) => a.id !== 'down'));
+      fixture.detectChanges();
+      expect(panel(fixture)).toBeNull();
+    });
+
+    it('does not offer settings to VIEWER users', () => {
+      userSubject.next({ username: 'viewer', role: 'VIEWER' });
+      const fixture = setupFleet();
+      click(fixture, 'open-button');
+      expect(panel(fixture)).not.toBeNull();
+      expect(fixture.debugElement.query(By.css('[data-testid="tab-settings"]'))).toBeNull();
+    });
+
+    it('keeps refreshing while only the metrics are open', fakeAsync(() => {
+      const fixture = setupFleet();
+      click(fixture, 'open-button');
+      assetService.refresh.calls.reset();
+      tick(60_000);
+      expect(assetService.refresh).toHaveBeenCalledTimes(1);
+    }));
+  });
+
+  it('does not say there are no assets before the first answer', () => {
+    assetService.loading$ = of(true);
+    const fixture = setup();
+    emitAssets([]);
+    fixture.detectChanges();
+
+    expect(fixture.debugElement.query(By.css('[data-testid="loading-state"]'))).not.toBeNull();
+    expect(fixture.debugElement.query(By.css('[data-testid="empty-state"]'))).toBeNull();
+  });
+
+  it('offers to try again when the list cannot be loaded', () => {
+    const fixture = setup();
+    errorSubject.next(new ApiError(0, 'API error: 0'));
+    fixture.detectChanges();
+    assetService.refresh.calls.reset();
+
+    expect(fixture.debugElement.query(By.css('[data-testid="empty-state"]'))).toBeNull();
+    fixture.debugElement.query(By.css('[data-testid="retry-button"]')).nativeElement.click();
+    expect(assetService.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays connected when the server only rejects a request', () => {
+    const fixture = setup();
+    emitAssets([]);
+    errorSubject.next(new ApiError(409, 'IP address already in use'));
+    fixture.detectChanges();
+
+    expect(
+      fixture.debugElement
+        .query(By.css('[data-testid="connection-indicator"]'))
+        .nativeElement.getAttribute('data-connected'),
+    ).toBe('true');
+    expect(
+      fixture.debugElement.query(By.css('[data-testid="dashboard-error"]')).nativeElement.textContent,
+    ).toContain('already in use');
   });
 });

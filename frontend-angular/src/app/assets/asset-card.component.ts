@@ -1,265 +1,221 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  inject,
-  input,
-  OnInit,
-  OnDestroy,
-  output,
-  signal,
-} from '@angular/core';
-import { Subscription } from 'rxjs';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 
-import { MetricService } from '../core/metric.service';
-import { Asset, MetricSnapshot } from '../core/models';
+import { ASSET_TYPE_LABELS, Asset } from '../core/models';
+import { assetHealth } from '../fleet/asset-health';
+import { AssetReadings, NO_READINGS } from '../fleet/fleet-readings';
+import { MetricTileComponent } from '../metrics/metric-tile.component';
+import { ReadingPulseComponent } from '../metrics/reading-pulse.component';
+import { AssetTypeIconComponent } from './asset-type-icon.component';
 import { StatusBadgeComponent } from './status-badge.component';
-import { MetricGaugeComponent } from '../metrics/metric-gauge.component';
-import { SparklineComponent } from '../metrics/sparkline.component';
-import { metricThresholdColor } from '../metrics/threshold-color';
-import { EditAssetPanelComponent } from './edit-asset-panel.component';
-import { readingStatus } from './reading-status';
 
 /**
- * Asset card container. Owns the per-asset `MetricService.history$` subscription
- * (independent polling — one card never blocks another), composes the
- * presentational status badge, three metric gauges, and the sparkline, and
- * coordinates the single-edit-card invariant by emitting `requestEdit` /
- * `closeEdit` to the dashboard rather than toggling a global store.
- *
- * `isEditing` is a dashboard-owned input mirroring the shared `editingAssetId`;
- * the card never edits siblings directly. The edit panel is rendered only while
- * this card is the active editor.
+ * Summary of one asset. Presentational: the dashboard passes the readings in and decides
+ * what to open. The name is the real button; its click area covers the whole card.
  */
 @Component({
   selector: 'app-asset-card',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [
-    StatusBadgeComponent,
-    MetricGaugeComponent,
-    SparklineComponent,
-    EditAssetPanelComponent,
-  ],
+  imports: [AssetTypeIconComponent, MetricTileComponent, ReadingPulseComponent, StatusBadgeComponent],
   template: `
     <article
-      class="asset-card"
-      [attr.data-status]="asset().status"
+      class="card"
       data-testid="asset-card"
+      [attr.data-level]="health().level"
+      [attr.data-selected]="isSelected()"
     >
-      <header class="asset-card__head">
-        <div class="asset-card__title">
-          <h3 class="asset-card__name" data-testid="asset-name">{{ asset().name }}</h3>
-          <span class="asset-card__ip">{{ asset().ipAddress }}</span>
+      <header class="card__head">
+        <app-asset-type-icon [type]="asset().type" />
+        <div class="card__title">
+          <h2 class="card__name">
+            <button
+              type="button"
+              class="card__open"
+              data-testid="open-button"
+              [id]="'asset-' + asset().id"
+              [attr.aria-expanded]="isSelected()"
+              (click)="open.emit()"
+            ><span data-testid="asset-name">{{ asset().name }}</span></button>
+          </h2>
+          <p class="card__meta">{{ typeLabel() }} · <span>{{ asset().ipAddress }}</span></p>
         </div>
         <app-status-badge [status]="asset().status" />
+        @if (canManage()) {
+          <button
+            type="button"
+            class="icon-btn card__edit"
+            data-testid="edit-button"
+            [attr.aria-label]="'Edit ' + asset().name"
+            title="Edit"
+            (click)="edit.emit()"
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 20l.9-4L16.6 4.3a1.9 1.9 0 0 1 2.7 0l.4.4a1.9 1.9 0 0 1 0 2.7L8 19.1 4 20zM14.5 6.5l3 3" />
+            </svg>
+          </button>
+        }
       </header>
 
-      <section class="asset-card__metrics">
-        <div class="asset-card__metric">
-          <app-metric-gauge label="CPU" [value]="cpu()" />
-          <app-sparkline label="CPU" [data]="cpuSeries()" [color]="cpuColor()" />
-        </div>
-        <div class="asset-card__metric">
-          <app-metric-gauge label="Memory" [value]="memory()" />
-          <app-sparkline label="Memory" [data]="memorySeries()" [color]="memoryColor()" />
-        </div>
-        <div class="asset-card__metric">
-          <app-metric-gauge label="Disk" [value]="disk()" />
-          <app-sparkline label="Disk" [data]="diskSeries()" [color]="diskColor()" />
-        </div>
-      </section>
+      <div class="card__metrics">
+        <app-metric-tile label="CPU" [series]="cpu()" />
+        <app-metric-tile label="Memory" [series]="memory()" />
+        <app-metric-tile label="Disk" [series]="disk()" />
+      </div>
 
-      <footer class="asset-card__foot">
-        <p
-          class="asset-card__reading"
-          [attr.data-state]="reading().state"
-          data-testid="reading-status"
-        >
-          @if (reading().state === 'warning') {
-            <span aria-hidden="true">⚠</span>
-          }
-          {{ reading().text }}
-        </p>
-        @if (canManage()) {
-          @if (isEditing()) {
-            <button
-              type="button"
-              class="asset-card__edit-cancel"
-              data-testid="cancel-edit-button"
-              (click)="closeEdit.emit()"
-            >
-              Cancel
-            </button>
-          } @else {
-            <button
-              type="button"
-              class="asset-card__edit-open"
-              data-testid="edit-button"
-              (click)="requestEdit.emit()"
-            >
-              Edit
-            </button>
-          }
-        }
-      </footer>
-
-      @if (isEditing()) {
-        <app-edit-asset-panel
-          [asset]="asset()"
-          (updated)="closeEdit.emit()"
-          (deleted)="closeEdit.emit()"
-          (cancel)="closeEdit.emit()"
+      <footer class="card__foot">
+        <app-reading-pulse
+          [snapshots]="snapshots()"
+          [now]="readings().checkedAt"
+          [paused]="asset().status !== 'ACTIVE'"
         />
-      }
+        <p class="card__reading" [attr.data-state]="health().level" data-testid="reading-status">
+          @if (health().level === 'attention') {
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 4 2.8 19.5h18.4L12 4zM12 10v4.5M12 17h.01" />
+            </svg>
+          }
+          {{ health().text }}
+        </p>
+      </footer>
     </article>
   `,
   styles: [
     `
-      .asset-card {
-        background: var(--bg-card);
+      :host {
+        display: block;
+        min-width: 0;
+      }
+      .card {
+        position: relative;
+        /* Keeps the z-index of the edit button inside the card */
+        isolation: isolate;
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+        height: 100%;
+        padding: 18px 20px;
         border: 1px solid var(--border-subtle);
-        border-left: 3px solid var(--status-inactive);
         border-radius: var(--radius);
-        padding: var(--spacing-md);
-        display: flex;
-        flex-direction: column;
-        gap: var(--spacing-md);
+        background: var(--bg-card);
+        transition: border-color 0.15s ease, background-color 0.15s ease;
       }
-      .asset-card[data-status='ACTIVE'] {
-        border-left-color: var(--status-active);
+      .card:hover {
+        border-color: var(--border-strong);
+        background: var(--bg-card-hover);
       }
-      .asset-card[data-status='MAINTENANCE'] {
-        border-left-color: var(--status-maintenance);
+      .card[data-level='attention'] {
+        border-color: color-mix(in srgb, var(--metric-warning) 40%, var(--border-subtle));
       }
-      .asset-card[data-status='INACTIVE'] {
-        border-left-color: var(--status-inactive);
-      }
-      .asset-card__head {
-        display: flex;
-        align-items: flex-start;
-        justify-content: space-between;
-        gap: var(--spacing-sm);
-      }
-      .asset-card__title {
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
-      }
-      .asset-card__name {
-        margin: 0;
-        font-size: 0.95rem;
-        color: var(--text-primary);
-        font-family: var(--font-mono);
-      }
-      .asset-card__ip {
-        font-family: var(--font-mono);
-        font-size: 0.75rem;
-        color: var(--text-muted);
-      }
-      .asset-card__metrics {
-        display: flex;
-        flex-direction: column;
-        gap: var(--spacing-sm);
-      }
-      .asset-card__metric {
-        display: flex;
-        flex-direction: column;
-        gap: var(--spacing-xs);
-      }
-      .asset-card__foot {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: var(--spacing-sm);
-        min-height: 1.75rem;
-      }
-      .asset-card__reading {
-        margin: 0;
-        font-size: 0.75rem;
-        color: var(--text-secondary);
-      }
-      .asset-card__reading[data-state='warning'] {
-        color: var(--status-maintenance);
-      }
-      .asset-card__edit-open {
-        background: transparent;
-        border: 1px solid var(--border-strong);
-        color: var(--text-secondary);
-        border-radius: var(--radius-sm);
-        font-size: 0.8125rem;
-        padding: 0.25rem 0.75rem;
-      }
-      .asset-card__edit-open:hover {
-        color: var(--text-primary);
+      .card[data-selected='true'] {
         border-color: var(--accent);
       }
-      .asset-card__edit-cancel {
-        background: transparent;
-        border: none;
-        color: var(--text-secondary);
+      .card__head {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .card__title {
+        flex: 1;
+        min-width: 0;
+      }
+      .card__name {
+        margin: 0;
+        font-size: 1rem;
+        font-weight: 600;
+        line-height: 1.3;
+      }
+      .card__open {
+        display: block;
+        max-width: 100%;
+        overflow: hidden;
+        padding: 0;
+        border: 0;
+        background: none;
+        color: inherit;
+        font-weight: inherit;
+        text-align: left;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .card__open::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: var(--radius);
+      }
+      .card__open:focus-visible {
+        outline: none;
+      }
+      .card__open:focus-visible::after {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      .card__meta {
+        margin: 1px 0 0;
+        overflow: hidden;
         font-size: 0.8125rem;
+        color: var(--text-muted);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .card__meta span {
+        font-family: var(--font-mono);
+      }
+      .card__edit {
+        position: relative;
+        z-index: 1;
+        margin-right: -8px;
+      }
+      .card__metrics {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 20px;
+      }
+      .card[data-level='paused'] .card__metrics {
+        opacity: 0.72;
+      }
+      .card__foot {
+        display: grid;
+        gap: 10px;
+        margin-top: auto;
+        padding-top: 16px;
+        border-top: 1px solid var(--border-subtle);
+      }
+      .card__reading {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin: 0;
+        font-size: 0.8125rem;
+        color: var(--text-secondary);
+      }
+      .card__reading[data-state='attention'] {
+        color: var(--metric-warning);
+      }
+      @media (max-width: 40rem) {
+        .card {
+          padding: 16px;
+        }
+        .card__metrics {
+          gap: 14px;
+        }
       }
     `,
   ],
 })
-export class AssetCardComponent implements OnInit, OnDestroy {
+export class AssetCardComponent {
   readonly asset = input.required<Asset>();
-  readonly isEditing = input<boolean>(false);
-  readonly canManage = input<boolean>(true);
-  readonly requestEdit = output<void>();
-  readonly closeEdit = output<void>();
+  readonly readings = input<AssetReadings>(NO_READINGS);
+  readonly isSelected = input(false);
+  readonly canManage = input(true);
+  readonly open = output<void>();
+  readonly edit = output<void>();
 
-  private readonly metricService = inject(MetricService);
+  readonly snapshots = computed(() => this.readings().snapshots ?? []);
+  readonly health = computed(() => assetHealth(this.asset(), this.readings()));
+  readonly typeLabel = computed(() => ASSET_TYPE_LABELS[this.asset().type]);
 
-  /** Oldest first; `null` until the first response arrives. */
-  private readonly readings = signal<MetricSnapshot[] | null>(null);
-  private readonly pollFailed = signal(false);
-  private readonly checkedAt = signal(Date.now());
-  private readonly latest = computed(() => this.readings() ?? []);
-  private subscription?: Subscription;
-
-  readonly cpu = computed(() => this.latest().at(-1)?.cpuUsage ?? null);
-  readonly memory = computed(() => this.latest().at(-1)?.memoryUsage ?? null);
-  readonly disk = computed(() => this.latest().at(-1)?.diskUsage ?? null);
-
-  readonly reading = computed(() =>
-    readingStatus(this.asset().status, this.readings(), this.checkedAt(), this.pollFailed()),
-  );
-
-  readonly cpuSeries = computed(() => this.latest().map((s) => s.cpuUsage));
-  readonly memorySeries = computed(() => this.latest().map((s) => s.memoryUsage));
-  readonly diskSeries = computed(() => this.latest().map((s) => s.diskUsage));
-
-  readonly cpuColor = computed(() => this.colorFor(this.cpu()));
-  readonly memoryColor = computed(() => this.colorFor(this.memory()));
-  readonly diskColor = computed(() => this.colorFor(this.disk()));
-
-  ngOnInit(): void {
-    // Subscribe here so the required `asset` input is available (signal inputs
-    // are not readable in the constructor — see Angular error NG0950).
-    this.subscription = this.metricService
-      .history$(this.asset().id)
-      .subscribe((snapshots) => {
-        this.checkedAt.set(Date.now());
-        this.pollFailed.set(snapshots === null);
-        // Keep the last good readings when a request fails.
-        if (snapshots !== null) this.readings.set(snapshots);
-      });
-  }
-
-  private colorFor(value: number | null): string {
-    if (value === null) return 'var(--text-muted)';
-    const band = metricThresholdColor(value);
-    const map: Record<string, string> = {
-      ok: 'var(--metric-ok)',
-      warning: 'var(--metric-warning)',
-      critical: 'var(--metric-critical)',
-    };
-    return map[band] ?? 'var(--metric-ok)';
-  }
-
-  ngOnDestroy(): void {
-    this.subscription?.unsubscribe();
-  }
+  readonly cpu = computed(() => this.snapshots().map((s) => s.cpuUsage));
+  readonly memory = computed(() => this.snapshots().map((s) => s.memoryUsage));
+  readonly disk = computed(() => this.snapshots().map((s) => s.diskUsage));
 }

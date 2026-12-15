@@ -10,6 +10,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 
 import { AuthService } from '../core/auth.service';
+import { BrandMarkComponent } from '../shared/brand-mark.component';
 
 /**
  * Login page. Owns the two-field credentials form and delegates session
@@ -20,12 +21,21 @@ import { AuthService } from '../core/auth.service';
   selector: 'app-login',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule],
+  imports: [BrandMarkComponent, ReactiveFormsModule],
   template: `
-    <div class="login__page">
-      <div class="login__card">
-        <h1 class="login__title">Infratrack</h1>
-        <p class="login__subtitle">Sign in to your account</p>
+    <main class="login">
+      <section class="login__intro" aria-hidden="true">
+        <p class="login__statement">Your servers, routers and sensors, checked once a minute.</p>
+        <div class="login__strip">
+          @for (tick of marks; track tick) {
+            <span [style.animation-delay.ms]="tick * 40"></span>
+          }
+        </div>
+      </section>
+
+      <section class="login__panel">
+        <app-brand-mark />
+        <h1 class="login__title">Sign in</h1>
 
         <form
           [formGroup]="form"
@@ -36,6 +46,7 @@ import { AuthService } from '../core/auth.service';
           <label class="field">
             <span class="field__label">Username</span>
             <input
+              class="control"
               type="text"
               autocomplete="username"
               data-testid="login-username"
@@ -46,6 +57,7 @@ import { AuthService } from '../core/auth.service';
           <label class="field">
             <span class="field__label">Password</span>
             <input
+              class="control"
               type="password"
               autocomplete="current-password"
               data-testid="login-password"
@@ -61,92 +73,97 @@ import { AuthService } from '../core/auth.service';
 
           <button
             type="submit"
-            class="login__submit"
+            class="btn btn--primary login__submit"
             data-testid="login-submit"
             [disabled]="form.invalid || submitting"
           >
             {{ submitting ? 'Signing in…' : 'Sign in' }}
           </button>
         </form>
-      </div>
-    </div>
+      </section>
+    </main>
   `,
   styles: [
     `
-      .login__page {
-        display: flex;
-        align-items: center;
-        justify-content: center;
+      .login {
+        display: grid;
+        grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
         min-height: 100vh;
-        padding: var(--spacing-lg);
-        background: var(--bg-base);
       }
-      .login__card {
+      .login__intro {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 48px;
+        padding: 64px;
+      }
+      .login__statement {
+        max-width: 15ch;
+        margin: 0;
+        font-size: clamp(2.25rem, 4.2vw, 3.75rem);
+        font-weight: 500;
+        line-height: 1.08;
+        letter-spacing: -0.03em;
+      }
+      .login__strip {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        height: 72px;
+      }
+      .login__strip span {
+        width: 4px;
+        height: 100%;
+        border-radius: 2px;
+        background: var(--text-secondary);
+        transform-origin: bottom;
+        animation: arrive 0.45s cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
+      }
+      .login__strip span:last-child {
+        background: var(--accent);
+      }
+      @keyframes arrive {
+        from {
+          transform: scaleY(0.08);
+          opacity: 0.3;
+        }
+      }
+      .login__panel {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        padding: 48px clamp(24px, 5vw, 72px);
+        border-left: 1px solid var(--border-subtle);
         background: var(--bg-card);
-        border: 1px solid var(--border-subtle);
-        border-radius: var(--radius);
-        padding: var(--spacing-xl);
-        width: 100%;
-        max-width: 22rem;
       }
       .login__title {
-        margin: 0;
-        font-size: 1.25rem;
+        margin: 28px 0 20px;
+        font-size: 1.5rem;
         font-weight: 600;
-        color: var(--text-primary);
-      }
-      .login__subtitle {
-        margin: var(--spacing-xs) 0 var(--spacing-lg);
-        font-size: 0.8125rem;
-        color: var(--text-secondary);
+        letter-spacing: -0.01em;
       }
       .login__form {
-        display: flex;
-        flex-direction: column;
-        gap: var(--spacing-md);
-      }
-      .field {
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-      }
-      .field__label {
-        font-size: 0.75rem;
-        color: var(--text-secondary);
-      }
-      .field input {
-        background: var(--bg-base);
-        border: 1px solid var(--border-strong);
-        border-radius: var(--radius-sm);
-        color: var(--text-primary);
-        font-size: 0.8125rem;
-        padding: 0.5rem;
-      }
-      .field input:focus {
-        outline: none;
-        border-color: var(--accent);
-      }
-      .field__error {
-        margin: 0;
-        color: var(--danger);
-        font-size: 0.8125rem;
+        display: grid;
+        gap: 18px;
+        max-width: 24rem;
       }
       .login__submit {
-        background: var(--accent);
-        border: none;
-        border-radius: var(--radius-sm);
-        color: #001018;
-        font-size: 0.8125rem;
-        font-weight: 600;
-        padding: 0.5rem 1rem;
-        cursor: pointer;
+        height: 42px;
+        margin-top: 6px;
       }
-      .login__submit:hover:not(:disabled) {
-        background: var(--accent-hover);
-      }
-      .login__submit:disabled {
-        opacity: 0.5;
-        cursor: not-allowed;
+      @media (max-width: 56rem) {
+        .login {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .login__intro {
+          display: none;
+        }
+        .login__panel {
+          border-left: 0;
+        }
+        .login__form {
+          max-width: none;
+        }
       }
     `,
   ],
@@ -161,6 +178,9 @@ export class LoginComponent {
     username: ['', [Validators.required]],
     password: ['', [Validators.required]],
   });
+
+  /** Marks of the reading strip, one per minute of an hour. */
+  readonly marks = Array.from({ length: 60 }, (_, i) => i);
 
   submitting = false;
   errorMessage: string | null = null;
