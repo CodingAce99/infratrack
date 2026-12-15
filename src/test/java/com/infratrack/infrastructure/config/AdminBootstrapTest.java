@@ -27,7 +27,7 @@ class AdminBootstrapTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "   ", "short"})
+    @ValueSource(strings = {"", "            ", "11-letters-"})
     @DisplayName("stops startup when there are no users and the password is missing or short")
     void rejectsWeakPassword(String password) {
         assertThatThrownBy(() -> bootstrap(password).run(null))
@@ -37,10 +37,22 @@ class AdminBootstrapTest {
     }
 
     @Test
-    @DisplayName("rejects passwords over the 72 bytes BCrypt supports")
+    @DisplayName("rejects passwords over the 72 bytes BCrypt supports, counting bytes and not characters")
     void rejectsTooLongPassword() {
-        assertThatThrownBy(() -> bootstrap("ñ".repeat(40)).run(null))
-                .isInstanceOf(IllegalStateException.class);
+        for (String password : new String[]{"a".repeat(73), "ñ".repeat(37)}) {
+            assertThatThrownBy(() -> bootstrap(password).run(null))
+                    .isInstanceOf(IllegalStateException.class);
+        }
+        verify(userRepository, never()).save(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {12, 72})
+    @DisplayName("accepts the shortest and longest valid passwords")
+    void acceptsBoundaryLengths(int length) {
+        bootstrap("a".repeat(length)).run(null);
+
+        verify(userRepository).save(any());
     }
 
     @Test

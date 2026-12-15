@@ -21,6 +21,7 @@ import java.time.Duration;
 import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 @DisplayName("Demo data (demo profile, empty database)")
 @SpringBootTest
@@ -51,8 +52,8 @@ class DemoDataTest {
     @Test
     @DisplayName("loads demo users and assets covering every status, with one live SSH target")
     void loadsUsersAndAssets() {
-        assertThat(users.findAll()).extracting(UserJpaEntity::getUsername)
-                .containsExactlyInAnyOrder("admin", "viewer");
+        assertThat(users.findAll()).extracting(UserJpaEntity::getUsername, UserJpaEntity::getRole)
+                .containsExactlyInAnyOrder(tuple("admin", "ADMIN"), tuple("viewer", "VIEWER"));
         assertThat(assets.findAllAssets()).hasSize(4)
                 .extracting(Asset::getStatus).contains(AssetStatus.values());
         assertThat(assets.findAllAssets())
