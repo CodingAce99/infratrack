@@ -15,7 +15,7 @@
 
     <groupId>com.infratrack</groupId>
     <artifactId>infratrack</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>1.0.0</version>
     <name>Infratrack</name>
     <description>IT Infrastructure Inventory and Monitoring System</description>
 
