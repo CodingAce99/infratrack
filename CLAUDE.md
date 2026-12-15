@@ -6,23 +6,22 @@ Project guidance for [Claude Code](https://claude.ai/code) and contributor onboa
 
 ```bash
 # Full demo — PostgreSQL + SSH target + app + dashboard, all containerized
-export INFRATRACK_ENCRYPTION_KEY=$(openssl rand -base64 32)
-docker-compose up -d
+docker compose up -d --build
 # Dashboard: http://localhost:3000   API: http://localhost:8080
 
-# Dev profile — H2 in-memory, no Docker required
+# Dev profile — in-memory, no Docker, no authentication
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
 
 # Demo on host — app runs locally, Docker for services only
-docker-compose up -d postgres ssh-target-1
+docker compose up -d postgres ssh-target-1
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=demo
 
 # Frontend dev — requires backend running (any mode)
-cd frontend && npm run dev    # http://localhost:3000
+cd frontend-angular && npm start    # http://localhost:4200
 
 # Build & test
 ./mvnw clean package          # Build JAR
-./mvnw test                   # Run all tests (173 passing)
+./mvnw test                   # Run all tests
 ./mvnw test -Dtest=<Class>    # Run a specific test class
 ```
 
@@ -150,7 +149,7 @@ DashboardComponent (composition root: assets$, 60s refresh, editingAssetId, conn
 
 ### Frontend testing
 
-- `npm test` in `frontend-angular/` (Karma + Jasmine + ChromeHeadless, 96 specs)
+- `npm test` in `frontend-angular/` (Karma + Jasmine + ChromeHeadless)
 - `frontend-angular/karma.conf.js` adds a `ChromeHeadlessNoSandbox` launcher for CI (GitHub Actions runners need `--no-sandbox`)
 
 ### Design system — Style C (Hybrid Ops/Modern)
@@ -163,11 +162,11 @@ DashboardComponent (composition root: assets$, 60s refresh, editingAssetId, conn
 
 ## CI/CD
 
-GitHub Actions workflow (`.github/workflows/ci.yml`) triggers on push and PR to `main`. Runs `./mvnw clean verify -Dspring.profiles.active=dev` — H2 + MockMetricsCollector, zero external services needed — then sets up Node 20, runs `npm ci`, `npm test -- --browsers=ChromeHeadlessNoSandbox` (Karma + Jasmine, 96 specs), and `npm run build` in `frontend-angular/` so a broken Angular build fails the pipeline before merge. Badge at top of README.
+GitHub Actions workflow (`.github/workflows/ci.yml`) triggers on push and PR to `main`. Runs `./mvnw clean verify -Dspring.profiles.active=dev` — H2 + MockMetricsCollector, the PostgreSQL tests use the runner's Docker — then sets up Node 20, runs `npm ci`, `npm test -- --browsers=ChromeHeadlessNoSandbox` (Karma + Jasmine), and `npm run build` in `frontend-angular/` so a broken Angular build fails the pipeline before merge. Badge at top of README.
 
 Multi-stage `Dockerfile` at project root: Stage 1 builds with JDK Alpine, Stage 2 runs with JRE Alpine (~200MB final image). Layer caching via separated `pom.xml` copy + `dependency:resolve`.
 
-`docker-compose up -d` starts the full ecosystem: PostgreSQL + SSH target + Infratrack app + frontend dashboard (4 services). The app service overrides datasource URL and SSH port via environment variables for Docker-internal networking.
+`docker compose up -d` starts the full ecosystem: PostgreSQL + SSH target + Infratrack app + frontend dashboard (4 services). The app service overrides datasource URL and SSH port via environment variables for Docker-internal networking.
 
 ## Security
 
@@ -177,15 +176,15 @@ Multi-stage `Dockerfile` at project root: Stage 1 builds with JDK Alpine, Stage 
 | User passwords | BCrypt one-way hash via the `PasswordEncoder` port — never reversible, never AES-encrypted |
 | Authentication | Stateless JWT (HS256), issued at login, 1h expiry, no server-side session |
 | Authorization | URL-based role rules in the SecurityFilterChain: reads (`GET /api/v1/assets/**`) allowed to any authenticated role, writes (POST/PUT/DELETE) require ADMIN, login is public |
-| In transit | HTTPS / TLS 1.3 |
+| In transit | Plain HTTP; TLS needs a reverse proxy in front. SSH host keys are not verified yet |
 | In responses | `AssetResponse` structurally excludes credentials |
-| In logs | `Credentials.toString()` omits password by design |
+| In logs | Every type that carries a password, hash or token masks it in `toString()` (`SecretMaskingTest`) |
 | Key management | `INFRATRACK_ENCRYPTION_KEY` env var (32 bytes, Base64) |
 | Actuator endpoints | `/actuator/**` is public — accessed without JWT. Only `health`, `info`, and `prometheus` are exposed |
 
 ## Testing Strategy
 
-173 tests passing · JUnit 5 + Mockito · `@Nested` classes with `@DisplayName`
+JUnit 5 + Mockito · `@Nested` classes with `@DisplayName`
 
 | Layer | Approach | Spring context? |
 |-------|----------|-----------------|
@@ -198,39 +197,17 @@ Multi-stage `Dockerfile` at project root: Stage 1 builds with JDK Alpine, Stage 
 
 ## Environment Variables
 
-**Demo / Prod:**
-**Demo / Prod:**
+**Demo / Prod** (`dev` and `demo` have public defaults):
 - `INFRATRACK_ENCRYPTION_KEY` — AES key, 32 bytes, Base64-encoded
 - `INFRATRACK_JWT_SECRET` — HMAC-SHA256 signing key, >= 32 bytes. Demo has a default; prod has none (fail-fast on missing key).
 
 **Prod only:**
+- `INFRATRACK_ADMIN_PASSWORD` (first start), `INFRATRACK_ADMIN_USERNAME` (optional)
 - `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD`
 
 ## Roadmap
 
-| Phase | Status | Deliverable |
-|-------|--------|-------------|
-| 1 — Scaffolding | ✅ Done | Hexagonal structure, Docker Compose, three profiles |
-| 2 — Asset CRUD | ✅ Done | Full CRUD, AES-256-GCM encryption end-to-end |
-| 3.1 — DTO Layer | ✅ Done | Request/Response DTOs, Bean Validation, security-by-construction |
-| 3.2 — Domain Events | ✅ Done | Event publishing, `DomainEventPublisher` port |
-| 4.1 — Metrics Domain | ✅ Done | MetricSnapshot VO, MonitoringService, JPA layer, mock collector |
-| 4.2 — SSH Real | ✅ Done | SshMetricsCollector via SSHJ 0.40.0, Alpine containers in Docker Compose |
-| 4.3 — Scheduling + REST | ✅ Done | collectAllActive(), Virtual Threads, MetricsScheduler, MetricsRestController |
-| 5 — Angular Dashboard | ✅ Done | Angular 19 + TypeScript dashboard with full CRUD from UI (modal create, inline edit, delete with confirmation), RxJS polling and custom SVG sparklines |
-| 6 — CI/CD + Docker Cutover | ✅ Done | GitHub Actions, Angular build/test pipeline, nginx frontend, full Docker Compose runtime |
-| 6.5 — Flyway | ✅ Done | Schema versioning via Flyway 11; `schema.sql` replaced by `V1__initial_schema.sql`; `ddl-auto: validate` everywhere |
-| 7.1 — User persistence | ✅ Done | User domain, JPA persistence, BCrypt hashing, seeded demo users |
-| 7.2 — JWT + login API | ✅ Done | Login endpoint returning signed JWT access tokens |
-| 7.3 — Security filter + roles | ✅ Done | Stateless JWT validation and ADMIN/VIEWER authorization |
-| 7.4 — Login UI + token storage | ⏳ Next | Angular login page, token storage service, authenticated API calls |
-| 7.5 — Protected routes + 401/403 UX | Pending | Browser auth flow, route protection, unauthorized/forbidden states |
-| 8 — Observability | ✅ Done | Spring Actuator, Micrometer metrics, structured logging with MDC |
-| 9 — 1.0 Release Hardening | Pending | Demo data, README polish, smoke-test checklist, final Docker/CI validation |
-| 10 — Frontend Polish | Post-1.0 | Loading skeletons, responsive improvements, animations, dark/light mode |
-| Research — Event Streaming | Future / Separate Project Candidate | Evaluate whether Kafka belongs in Infratrack or deserves a dedicated Kafka-first project |
-
-Infratrack 1.0 focuses on a complete infrastructure inventory and monitoring workflow. Event streaming is intentionally deferred until there is a concrete product need; Kafka may fit better as a dedicated Kafka-first project rather than an add-on to this roadmap.
+See the roadmap and limitations in [README.md](README.md).
 
 ---
 
@@ -248,7 +225,8 @@ DATABASE & SCHEMA
   incompatible with Flyway: Hibernate would drop the tables Flyway just created).
 
 FLYWAY (added Sprint 6.5)
-• Migrations live in `src/main/resources/db/migration/` and follow the strict naming
+• Migrations live in `src/main/resources/db/migration/`; `db/demo/` holds the demo users (V3) and is
+  loaded only by the demo profile. New migrations start at V4. They follow the strict naming
   `V<version>__<description>.sql`. Flyway parses the version from the filename and
   applies migrations in order, recording each in `flyway_schema_history`.
 • Two dependencies required since Flyway 10+: `flyway-core` (engine) and
@@ -270,7 +248,7 @@ FLYWAY (added Sprint 6.5)
 • When evolving schema (e.g., adding a table in Sprint 7.1), the workflow is:
   1. Create `V<n>__<description>.sql` with the DDL/DML
   2. Run `./mvnw test` → Flyway picks it up automatically
-  3. Run `docker-compose up -d --build` → Flyway applies to PostgreSQL
+  3. Run `docker compose up -d --build` → Flyway applies to PostgreSQL
   4. Verify with `SELECT * FROM flyway_schema_history;`
 
 BEAN WIRING
@@ -308,7 +286,7 @@ BEAN WIRING
   BeanConfiguration wires both services. Tests mock all collaborators.
 • IpAddress accepts IPv4 (e.g. 192.168.1.1) and RFC 1123 hostnames (e.g. web-server-01).
   Both CreateAssetRequest and UpdateIpAddressRequest @Pattern updated to match.
-  When app runs in Docker, asset IP must be the Docker hostname (web-server-01), not 127.0.0.1.
+  When app runs in Docker, asset IP must be the Compose service name (ssh-target-1), not 127.0.0.1.
 
 EXCEPTION HANDLING
 • GlobalExceptionHandler (@RestControllerAdvice) handles all exceptions globally.
@@ -416,7 +394,7 @@ DOCKER & NETWORKING
   - INFRATRACK_SSH_PORT=22 (Docker-internal, not 2222)
   - INFRATRACK_ENCRYPTION_KEY=${INFRATRACK_ENCRYPTION_KEY:-yt1+CDm1+...} (host env var with fallback)
   - depends_on postgres with service_healthy condition. No depends_on for ssh-target-1.
-• When app runs in Docker, asset IP must be `web-server-01` (Docker hostname), not `127.0.0.1`.
+• When app runs in Docker, asset IP must be `ssh-target-1` (Compose service name), not `127.0.0.1`.
   When app runs on host, asset IP is `127.0.0.1`.
 
 FRONTEND
