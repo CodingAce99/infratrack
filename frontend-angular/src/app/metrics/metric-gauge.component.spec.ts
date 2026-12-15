@@ -4,7 +4,7 @@ import { By } from '@angular/platform-browser';
 import { MetricGaugeComponent } from './metric-gauge.component';
 
 describe('MetricGaugeComponent', () => {
-  function setup(label: string, value: number) {
+  function setup(label: string, value: number | null) {
     const fixture = TestBed.createComponent(MetricGaugeComponent);
     fixture.componentRef.setInput('label', label);
     fixture.componentRef.setInput('value', value);
@@ -68,6 +68,23 @@ describe('MetricGaugeComponent', () => {
     const fill = fixture.debugElement.query(By.css('[data-testid="gauge-fill"]'));
 
     expect(fill.nativeElement.style.width).toBe('0%');
+  });
+
+  it('shows at most one decimal', () => {
+    const value = setup('CPU', 75.14717803830112).debugElement.query(By.css('[data-testid="gauge-value"]'));
+
+    expect(value.nativeElement.textContent.trim()).toBe('75.1%');
+  });
+
+  it('shows a dash and no threshold when there is no reading, instead of a healthy 0%', () => {
+    const fixture = setup('CPU', null);
+
+    expect(
+      fixture.debugElement.query(By.css('[data-testid="gauge-value"]')).nativeElement.textContent.trim(),
+    ).toBe('—');
+    expect(
+      fixture.debugElement.query(By.css('[data-testid="metric-gauge"]')).nativeElement.getAttribute('data-threshold'),
+    ).toBe('none');
   });
 
   it('renders without any injected API dependency (pure presentational)', () => {

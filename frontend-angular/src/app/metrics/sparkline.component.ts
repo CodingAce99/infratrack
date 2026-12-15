@@ -1,15 +1,18 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
+import { formatPercent } from './format-percent';
 import { buildSparklinePath } from './sparkline-path';
 
 /** ViewBox dimensions for the sparkline SVG. */
 const VIEW_WIDTH = 100;
 const VIEW_HEIGHT = 32;
+/** Room for the stroke at 0% and 100%. */
+const PADDING = 1;
 
 /**
  * Pure presentational sparkline. Renders a custom SVG path (no chart library)
  * from the `buildSparklinePath` pure function, and a stable empty state when
- * there are fewer than two data points. The line color is driven by the
+ * there are fewer than two data points. The scale is fixed to 0-100%. The line color is driven by the
  * `color` input so a parent gauge can pass its threshold color through.
  */
 @Component({
@@ -23,14 +26,24 @@ const VIEW_HEIGHT = 32;
         [attr.viewBox]="'0 0 ' + viewWidth + ' ' + viewHeight"
         preserveAspectRatio="none"
         role="img"
-        aria-label="metric trend sparkline"
+        [attr.aria-label]="summary()"
       >
+        <title>{{ summary() }}</title>
+        <line class="sparkline__bound" x1="0" x2="100" [attr.y1]="padding" [attr.y2]="padding" />
+        <line
+          class="sparkline__bound"
+          x1="0"
+          x2="100"
+          [attr.y1]="viewHeight - padding"
+          [attr.y2]="viewHeight - padding"
+        />
         <path
           class="sparkline__line"
           [attr.d]="d"
           [attr.stroke]="color()"
           fill="none"
-          stroke-width="1.5"
+          stroke-width="2"
+          vector-effect="non-scaling-stroke"
           stroke-linecap="round"
           stroke-linejoin="round"
         />
@@ -45,6 +58,11 @@ const VIEW_HEIGHT = 32;
         display: block;
         width: 100%;
         height: 32px;
+      }
+      .sparkline__bound {
+        stroke: var(--border-strong);
+        stroke-width: 1;
+        vector-effect: non-scaling-stroke;
       }
       .sparkline__line {
         transition: stroke 0.3s ease;
@@ -63,11 +81,23 @@ const VIEW_HEIGHT = 32;
 export class SparklineComponent {
   readonly data = input.required<number[]>();
   readonly color = input<string>('#4ade80');
+  readonly label = input<string>('Metric');
 
   readonly viewWidth = VIEW_WIDTH;
   readonly viewHeight = VIEW_HEIGHT;
+  readonly padding = PADDING;
 
   readonly path = computed<string | null>(() =>
-    buildSparklinePath(this.data(), VIEW_WIDTH, VIEW_HEIGHT),
+    buildSparklinePath(this.data(), VIEW_WIDTH, VIEW_HEIGHT, PADDING),
   );
+
+  /** Text version of the chart, for screen readers and the native tooltip. */
+  readonly summary = computed<string>(() => {
+    const data = this.data();
+    if (data.length === 0) return `${this.label()}, no readings`;
+    return (
+      `${this.label()}, last ${data.length} readings: latest ${formatPercent(data[data.length - 1])}, ` +
+      `min ${formatPercent(Math.min(...data))}, max ${formatPercent(Math.max(...data))}`
+    );
+  });
 }

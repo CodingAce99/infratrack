@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { of } from 'rxjs';
+import { NEVER, of } from 'rxjs';
 
 import { AssetCardComponent } from './asset-card.component';
 import { MetricService } from '../core/metric.service';
@@ -148,5 +148,59 @@ describe('AssetCardComponent', () => {
 
     setup({ asset });
     expect(capturedId).toBe('a-1');
+  });
+
+  describe('reading status', () => {
+    const reading = (minutesAgo: number) => ({
+      assetId: 'a-1',
+      cpuUsage: 10,
+      memoryUsage: 20,
+      diskUsage: 30,
+      collectedAt: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
+    });
+
+    function status(readings: ReturnType<typeof reading>[], over: Partial<Asset> = {}) {
+      metricService.history$ = (_) => of(readings);
+      const fixture = setup({ asset: { ...asset, ...over } });
+      const el = fixture.debugElement.query(By.css('[data-testid="reading-status"]'))
+        .nativeElement as HTMLElement;
+      return { text: el.textContent!.trim(), state: el.getAttribute('data-state'), fixture };
+    }
+
+    it('shows when the last reading was taken', () => {
+      const { text, state } = status([reading(2), reading(1)]);
+      expect(text).toContain('Last reading 1 min ago');
+      expect(state).toBe('ok');
+    });
+
+    it('warns when an active asset has stopped reporting', () => {
+      const { text, state } = status([reading(12)]);
+      expect(text).toContain('No recent data');
+      expect(text).toContain('12 min ago');
+      expect(state).toBe('warning');
+    });
+
+    it('warns when an active asset has never reported, and shows no 0% values', () => {
+      const { text, state, fixture } = status([]);
+      expect(text).toContain('No readings yet');
+      expect(state).toBe('warning');
+      const values = fixture.debugElement
+        .queryAll(By.css('[data-testid="gauge-value"]'))
+        .map((v) => v.nativeElement.textContent.trim());
+      expect(values).toEqual(['—', '—', '—']);
+    });
+
+    it('does not warn about old readings when monitoring is off for that status', () => {
+      const { text, state } = status([reading(180)], { status: 'MAINTENANCE' });
+      expect(text).toContain('Paused');
+      expect(text).toContain('3 h ago');
+      expect(state).toBe('paused');
+    });
+
+    it('does not warn while the first request is still pending', () => {
+      metricService.history$ = (_) => NEVER;
+      const el = setup({ asset }).debugElement.query(By.css('[data-testid="reading-status"]'));
+      expect(el.nativeElement.getAttribute('data-state')).toBe('loading');
+    });
   });
 });

@@ -18,6 +18,7 @@ import { MetricGaugeComponent } from '../metrics/metric-gauge.component';
 import { SparklineComponent } from '../metrics/sparkline.component';
 import { metricThresholdColor } from '../metrics/threshold-color';
 import { EditAssetPanelComponent } from './edit-asset-panel.component';
+import { readingStatus } from './reading-status';
 
 /**
  * Asset card container. Owns the per-asset `MetricService.history$` subscription
@@ -57,19 +58,29 @@ import { EditAssetPanelComponent } from './edit-asset-panel.component';
       <section class="asset-card__metrics">
         <div class="asset-card__metric">
           <app-metric-gauge label="CPU" [value]="cpu()" />
-          <app-sparkline [data]="cpuSeries()" [color]="cpuColor()" />
+          <app-sparkline label="CPU" [data]="cpuSeries()" [color]="cpuColor()" />
         </div>
         <div class="asset-card__metric">
           <app-metric-gauge label="Memory" [value]="memory()" />
-          <app-sparkline [data]="memorySeries()" [color]="memoryColor()" />
+          <app-sparkline label="Memory" [data]="memorySeries()" [color]="memoryColor()" />
         </div>
         <div class="asset-card__metric">
           <app-metric-gauge label="Disk" [value]="disk()" />
-          <app-sparkline [data]="diskSeries()" [color]="diskColor()" />
+          <app-sparkline label="Disk" [data]="diskSeries()" [color]="diskColor()" />
         </div>
       </section>
 
       <footer class="asset-card__foot">
+        <p
+          class="asset-card__reading"
+          [attr.data-state]="reading().state"
+          data-testid="reading-status"
+        >
+          @if (reading().state === 'warning') {
+            <span aria-hidden="true">⚠</span>
+          }
+          {{ reading().text }}
+        </p>
         @if (canManage()) {
           @if (isEditing()) {
             <button
@@ -158,7 +169,18 @@ import { EditAssetPanelComponent } from './edit-asset-panel.component';
       }
       .asset-card__foot {
         display: flex;
-        justify-content: flex-end;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--spacing-sm);
+        min-height: 1.75rem;
+      }
+      .asset-card__reading {
+        margin: 0;
+        font-size: 0.75rem;
+        color: var(--text-secondary);
+      }
+      .asset-card__reading[data-state='warning'] {
+        color: var(--status-maintenance);
       }
       .asset-card__edit-open {
         background: transparent;
@@ -190,12 +212,19 @@ export class AssetCardComponent implements OnInit, OnDestroy {
 
   private readonly metricService = inject(MetricService);
 
-  private readonly latest = signal<MetricSnapshot[]>([]);
+  /** Oldest first; `null` until the first response arrives. */
+  private readonly readings = signal<MetricSnapshot[] | null>(null);
+  private readonly checkedAt = signal(Date.now());
+  private readonly latest = computed(() => this.readings() ?? []);
   private subscription?: Subscription;
 
-  readonly cpu = computed(() => this.latest().at(-1)?.cpuUsage ?? 0);
-  readonly memory = computed(() => this.latest().at(-1)?.memoryUsage ?? 0);
-  readonly disk = computed(() => this.latest().at(-1)?.diskUsage ?? 0);
+  readonly cpu = computed(() => this.latest().at(-1)?.cpuUsage ?? null);
+  readonly memory = computed(() => this.latest().at(-1)?.memoryUsage ?? null);
+  readonly disk = computed(() => this.latest().at(-1)?.diskUsage ?? null);
+
+  readonly reading = computed(() =>
+    readingStatus(this.asset().status, this.readings(), this.checkedAt()),
+  );
 
   readonly cpuSeries = computed(() => this.latest().map((s) => s.cpuUsage));
   readonly memorySeries = computed(() => this.latest().map((s) => s.memoryUsage));
@@ -210,10 +239,14 @@ export class AssetCardComponent implements OnInit, OnDestroy {
     // are not readable in the constructor — see Angular error NG0950).
     this.subscription = this.metricService
       .history$(this.asset().id)
-      .subscribe((snapshots) => this.latest.set(snapshots ?? []));
+      .subscribe((snapshots) => {
+        this.checkedAt.set(Date.now());
+        this.readings.set(snapshots ?? []);
+      });
   }
 
-  private colorFor(value: number): string {
+  private colorFor(value: number | null): string {
+    if (value === null) return 'var(--text-muted)';
     const band = metricThresholdColor(value);
     const map: Record<string, string> = {
       ok: 'var(--metric-ok)',

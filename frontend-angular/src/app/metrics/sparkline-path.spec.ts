@@ -22,19 +22,19 @@ describe('buildSparklinePath', () => {
     expect(y0).toBeGreaterThan(y1);
   });
 
-  it('normalizes values to the provided height using the series min/max range', () => {
-    // Series [20, 50, 80] — min 20 maps to bottom (y=height), max 80 maps to top (y=0).
-    const path = buildSparklinePath([20, 50, 80], 120, 60)!;
-    const ys = path.match(/-?\d+(?:\.\d+)?/g)!.filter((_, i) => i % 2 === 1).map(Number);
-    expect(Math.min(...ys)).toBe(0); // max value 80 -> y=0
-    expect(Math.max(...ys)).toBe(60); // min value 20 -> y=60
+  const ysOf = (path: string) =>
+    path.match(/-?\d+(?:\.\d+)?/g)!.filter((_, i) => i % 2 === 1).map(Number);
+
+  it('uses a fixed 0-100 scale so charts are comparable', () => {
+    expect(ysOf(buildSparklinePath([0, 50, 100], 120, 60)!)).toEqual([60, 30, 0]);
   });
 
-  it('handles a flat series without dividing by zero', () => {
-    const path = buildSparklinePath([50, 50, 50], 90, 30);
-    expect(path).not.toBeNull();
-    // All points share the same y (mid-height) — no NaN, no crash.
-    const ys = path!.match(/-?\d+(?:\.\d+)?/g)!.filter((_, i) => i % 2 === 1).map(Number);
-    expect(ys.every((y) => Number.isFinite(y))).toBeTrue();
+  it('draws a small variation as a small variation, not as a spike', () => {
+    const ys = ysOf(buildSparklinePath([3, 4, 3], 120, 100)!);
+    expect(Math.max(...ys) - Math.min(...ys)).toBe(1);
+  });
+
+  it('keeps the line inside the chart, leaving room for the stroke', () => {
+    expect(ysOf(buildSparklinePath([-5, 140], 100, 32, 1)!)).toEqual([31, 1]);
   });
 });
