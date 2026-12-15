@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
+import { formatPercent } from './format-percent';
 import { metricThresholdColor, ThresholdBand } from './threshold-color';
 
 /**
@@ -8,6 +9,7 @@ import { metricThresholdColor, ThresholdBand } from './threshold-color';
  * value via the `metricThresholdColor` pure function. The active band is
  * exposed on `data-threshold` so theme styles apply the matching color and the
  * behavior is observable without coupling tests to CSS class names.
+ * A `null` value means "no reading" and is never drawn as 0%.
  */
 @Component({
   selector: 'app-metric-gauge',
@@ -17,7 +19,7 @@ import { metricThresholdColor, ThresholdBand } from './threshold-color';
     <div class="metric-gauge" [attr.data-threshold]="threshold()" data-testid="metric-gauge">
       <div class="metric-gauge__head">
         <span class="metric-gauge__label" data-testid="gauge-label">{{ label() }}</span>
-        <span class="metric-gauge__value" data-testid="gauge-value">{{ value() }}%</span>
+        <span class="metric-gauge__value" data-testid="gauge-value">{{ text() }}</span>
       </div>
       <div class="metric-gauge__track">
         <div
@@ -77,8 +79,15 @@ import { metricThresholdColor, ThresholdBand } from './threshold-color';
 })
 export class MetricGaugeComponent {
   readonly label = input.required<string>();
-  readonly value = input.required<number>();
+  readonly value = input.required<number | null>();
 
-  readonly clampedWidth = computed<number>(() => Math.min(100, Math.max(0, this.value())));
-  readonly threshold = computed<ThresholdBand>(() => metricThresholdColor(this.value()));
+  readonly clampedWidth = computed<number>(() => Math.min(100, Math.max(0, this.value() ?? 0)));
+  readonly threshold = computed<ThresholdBand | 'none'>(() => {
+    const value = this.value();
+    return value === null ? 'none' : metricThresholdColor(value);
+  });
+  readonly text = computed<string>(() => {
+    const value = this.value();
+    return value === null ? '—' : formatPercent(value);
+  });
 }

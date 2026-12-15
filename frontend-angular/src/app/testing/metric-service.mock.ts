@@ -10,7 +10,7 @@ import { MetricSnapshot } from '../core/models';
  * a function returning a custom stream so a card under test never touches HTTP.
  */
 export class MetricServiceMock {
-  history$ = (_assetId: string): Observable<MetricSnapshot[]> => of([]);
+  history$ = (_assetId: string): Observable<MetricSnapshot[] | null> => of([]);
 }
 
 export const METRIC_SERVICE_PROVIDER = {

@@ -52,6 +52,17 @@ describe('SparklineComponent', () => {
     expect(path.nativeElement.getAttribute('stroke')).toBe('#ef4444');
   });
 
+  it('describes the series for screen readers and on hover', () => {
+    const fixture = setup([10, 55.55, 20]);
+    fixture.componentRef.setInput('label', 'CPU');
+    fixture.detectChanges();
+    const svg = fixture.debugElement.query(By.css('svg.sparkline')).nativeElement as SVGElement;
+
+    const summary = 'CPU, last 3 readings: latest 20%, min 10%, max 55.6%';
+    expect(svg.getAttribute('aria-label')).toBe(summary);
+    expect(svg.querySelector('title')!.textContent).toContain(summary);
+  });
+
   it('renders without any injected API dependency (pure presentational)', () => {
     const fixture = setup([10, 50, 90]);
     expect(fixture.componentInstance).toBeTruthy();
