@@ -74,3 +74,16 @@ export const ASSET_TYPES: readonly AssetType[] = ['SERVER', 'ROUTER', 'IOT_DEVIC
 
 /** Asset status options for form selects. */
 export const ASSET_STATUSES: readonly AssetStatus[] = ['ACTIVE', 'INACTIVE', 'MAINTENANCE'];
+
+/** Display names, so templates never show the API constants. */
+export const ASSET_TYPE_LABELS: Readonly<Record<AssetType, string>> = {
+  SERVER: 'Server',
+  ROUTER: 'Router',
+  IOT_DEVICE: 'IoT device',
+};
+
+export const ASSET_STATUS_LABELS: Readonly<Record<AssetStatus, string>> = {
+  ACTIVE: 'Active',
+  MAINTENANCE: 'Maintenance',
+  INACTIVE: 'Inactive',
+};

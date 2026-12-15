@@ -11,6 +11,7 @@ import { MetricSnapshot } from '../core/models';
  */
 export class MetricServiceMock {
   history$ = (_assetId: string): Observable<MetricSnapshot[] | null> => of([]);
+  now = (): number => Date.now();
 }
 
 export const METRIC_SERVICE_PROVIDER = {

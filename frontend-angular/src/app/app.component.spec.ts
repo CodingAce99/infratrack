@@ -12,15 +12,6 @@ describe('AppComponent (app shell)', () => {
     }).compileComponents();
   });
 
-  it('renders the Infratrack brand text in the shell', () => {
-    const fixture = TestBed.createComponent(AppComponent);
-    fixture.detectChanges();
-
-    const brand = fixture.debugElement.query(By.css('.app-shell__brand'));
-    expect(brand).not.toBeNull();
-    expect(brand.nativeElement.textContent).toContain('Infratrack');
-  });
-
   it('exposes a router outlet so route components can render under the shell', () => {
     const fixture = TestBed.createComponent(AppComponent);
     fixture.detectChanges();

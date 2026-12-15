@@ -11,12 +11,12 @@ import { FormBuilder, FormControl, ReactiveFormsModule, Validators } from '@angu
 
 import { AssetService } from '../core/asset.service';
 import { ApiError } from '../core/api-error';
-import { ASSET_STATUSES, Asset, AssetStatus } from '../core/models';
+import { ASSET_STATUS_LABELS, ASSET_STATUSES, Asset, AssetStatus } from '../core/models';
 import { ConfirmDialogComponent } from '../shared/confirm-dialog.component';
 import { HOST_ERROR, hostValidators } from './host-pattern';
 
 /**
- * Inline edit panel for a single asset. The panel owns three INDEPENDENT
+ * Settings of a single asset. The panel owns three INDEPENDENT
  * ReactiveForms groups — status, IP, and credentials — each with its own Save
  * action mapped 1:1 to the matching `AssetService.update*()` method (no "save
  * all", matching the backend's separate endpoints). Delete is gated behind a
@@ -31,95 +31,68 @@ import { HOST_ERROR, hostValidators } from './host-pattern';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CommonModule, ReactiveFormsModule, ConfirmDialogComponent],
   template: `
-    <div class="edit-panel" data-testid="edit-panel">
-      <section class="section" data-testid="section-status">
-        <h4 class="section__title">Status</h4>
-        <select
-          data-testid="status-select"
-          [formControl]="statusControl"
-        >
-          @for (s of statuses; track s) {
-            <option [value]="s">{{ s }}</option>
-          }
-        </select>
-        <button
-          type="button"
-          data-testid="status-save"
-          (click)="saveStatus()"
-        >Save</button>
+    <div class="edit" data-testid="edit-panel">
+      <section class="edit__section" data-testid="section-status">
+        <div class="edit__row">
+          <label class="field">
+            <span class="field__label">Status</span>
+            <select class="control" data-testid="status-select" [formControl]="statusControl">
+              @for (s of statuses; track s) {
+                <option [value]="s">{{ statusLabels[s] }}</option>
+              }
+            </select>
+          </label>
+          <button type="button" class="btn" data-testid="status-save" (click)="saveStatus()">Save status</button>
+        </div>
+        <p class="edit__hint">Only active assets are monitored.</p>
         @if (statusError) {
-          <p class="section__error" data-testid="status-error" role="alert">
-            {{ statusError }}
-          </p>
+          <p class="field__error" data-testid="status-error" role="alert">{{ statusError }}</p>
         }
       </section>
 
-      <section class="section" data-testid="section-ip">
-        <h4 class="section__title">IP address / hostname</h4>
-        <input
-          type="text"
-          data-testid="ip-input"
-          [formControl]="ipControl"
-        />
-        <button
-          type="button"
-          data-testid="ip-save"
-          (click)="saveIp()"
-        >Save</button>
+      <section class="edit__section" data-testid="section-ip">
+        <div class="edit__row">
+          <label class="field">
+            <span class="field__label">IP address or hostname</span>
+            <input type="text" class="control" data-testid="ip-input" [formControl]="ipControl" />
+          </label>
+          <button type="button" class="btn" data-testid="ip-save" (click)="saveIp()">Save address</button>
+        </div>
         @if (ipError) {
-          <p class="section__error" data-testid="ip-error" role="alert">
-            {{ ipError }}
-          </p>
+          <p class="field__error" data-testid="ip-error" role="alert">{{ ipError }}</p>
         }
       </section>
 
-      <section class="section" data-testid="section-credentials">
-        <h4 class="section__title">Credentials</h4>
-        <input
-          type="text"
-          data-testid="cred-username"
-          placeholder="SSH username"
-          [formControl]="usernameControl"
-        />
-        <input
-          type="password"
-          data-testid="cred-password"
-          placeholder="SSH password"
-          [formControl]="passwordControl"
-        />
-        <button
-          type="button"
-          data-testid="cred-save"
-          (click)="saveCredentials()"
-        >Save</button>
+      <section class="edit__section" data-testid="section-credentials">
+        <div class="edit__row">
+          <label class="field">
+            <span class="field__label">SSH username</span>
+            <input type="text" class="control" autocomplete="off" data-testid="cred-username" [formControl]="usernameControl" />
+          </label>
+          <label class="field">
+            <span class="field__label">New SSH password</span>
+            <input type="password" class="control" autocomplete="new-password" data-testid="cred-password" [formControl]="passwordControl" />
+          </label>
+        </div>
+        <button type="button" class="btn" data-testid="cred-save" (click)="saveCredentials()">Save credentials</button>
+        <p class="edit__hint">The current password is encrypted and is never shown.</p>
         @if (credError) {
-          <p class="section__error" data-testid="cred-error" role="alert">
-            {{ credError }}
-          </p>
+          <p class="field__error" data-testid="cred-error" role="alert">{{ credError }}</p>
         }
       </section>
 
-      <section class="section section--danger">
-        <h4 class="section__title">Delete asset</h4>
-        <button
-          type="button"
-          class="danger"
-          data-testid="delete-button"
-          (click)="confirmDelete = true"
-        >Delete…</button>
-      </section>
-
-      <div class="edit-panel__cancel">
-        <button
-          type="button"
-          data-testid="panel-cancel"
-          (click)="cancel.emit()"
-        >Close</button>
-      </div>
+      <footer class="edit__foot">
+        <button type="button" class="btn btn--danger" data-testid="delete-button" (click)="confirmDelete = true">
+          Delete asset
+        </button>
+        <button type="button" class="btn btn--quiet" data-testid="panel-cancel" (click)="cancel.emit()">
+          Back to metrics
+        </button>
+      </footer>
 
       @if (confirmDelete) {
         <app-confirm-dialog
-          message="Delete this asset? This action cannot be undone."
+          [message]="'Delete ' + asset().name + '? Its readings are deleted too. This cannot be undone.'"
           (confirm)="confirmDeleteAsset()"
           (cancel)="confirmDelete = false"
         />
@@ -128,65 +101,41 @@ import { HOST_ERROR, hostValidators } from './host-pattern';
   `,
   styles: [
     `
-      .edit-panel {
+      .edit {
         display: flex;
         flex-direction: column;
-        gap: var(--spacing-md);
-        padding-top: var(--spacing-md);
-        border-top: 1px solid var(--border-subtle);
+        gap: 22px;
       }
-      .section {
+      .edit__section {
+        display: grid;
+        gap: 12px;
+        justify-items: start;
+        padding-bottom: 22px;
+        border-bottom: 1px solid var(--border-subtle);
+      }
+      .edit__row {
         display: flex;
-        flex-direction: column;
-        gap: var(--spacing-xs);
+        align-items: flex-end;
+        gap: 12px;
+        width: 100%;
       }
-      .section__title {
+      .edit__row .field {
+        flex: 1;
+      }
+      .edit__row .btn {
+        width: 8.5rem;
+        height: 40px;
+      }
+      .edit__hint {
         margin: 0;
-        font-size: 0.75rem;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
+        font-size: 0.8125rem;
         color: var(--text-muted);
       }
-      .section input,
-      .section select {
-        background: var(--bg-base);
-        border: 1px solid var(--border-strong);
-        border-radius: var(--radius-sm);
-        color: var(--text-primary);
-        font-size: 0.8125rem;
-        padding: 0.4rem;
-      }
-      .section button {
-        background: var(--accent);
-        border: none;
-        border-radius: var(--radius-sm);
-        color: #001018;
-        font-size: 0.8125rem;
-        font-weight: 600;
-        padding: 0.4rem 0.8rem;
-        align-self: flex-start;
-      }
-      .section .danger {
-        background: var(--danger);
-        color: #fff;
-      }
-      .section .danger:hover {
-        background: var(--danger-hover);
-      }
-      .section__error {
-        margin: 0;
-        color: var(--danger);
-        font-size: 0.8125rem;
-      }
-      .edit-panel__cancel {
+      .edit__foot {
         display: flex;
-        justify-content: flex-end;
-      }
-      .edit-panel__cancel button {
-        background: transparent;
-        border: none;
-        color: var(--text-secondary);
-        font-size: 0.8125rem;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 12px;
       }
     `,
   ],
@@ -201,6 +150,7 @@ export class EditAssetPanelComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
 
   readonly statuses: readonly AssetStatus[] = ASSET_STATUSES;
+  readonly statusLabels = ASSET_STATUS_LABELS;
 
   // Built in ngOnInit so the required `asset` input is available (signal inputs
   // are not readable in field initializers — see Angular error NG0950).
@@ -263,6 +213,7 @@ export class EditAssetPanelComponent implements OnInit {
 
   saveCredentials(): void {
     if (this.usernameControl.invalid || this.passwordControl.invalid) {
+      this.credError = 'Enter both the username and the new password.';
       return;
     }
     this.credError = null;
@@ -272,7 +223,10 @@ export class EditAssetPanelComponent implements OnInit {
         password: this.passwordControl.value,
       })
       .subscribe({
-        next: () => this.updated.emit(),
+        next: () => {
+          this.passwordControl.reset();
+          this.updated.emit();
+        },
         error: (err: unknown) => {
           this.credError =
             err instanceof ApiError ? err.message : 'Failed to update credentials';

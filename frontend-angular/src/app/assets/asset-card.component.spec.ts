@@ -1,27 +1,20 @@
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { NEVER, of } from 'rxjs';
 
 import { AssetCardComponent } from './asset-card.component';
-import { MetricService } from '../core/metric.service';
-import { MetricServiceMock } from '../testing/metric-service.mock';
-import { Asset, AssetServiceMock } from '../testing/asset-service.mock';
-import { AssetService } from '../core/asset.service';
+import { Asset, MetricSnapshot } from '../core/models';
+import { AssetReadings, NO_READINGS } from '../fleet/fleet-readings';
 
 describe('AssetCardComponent', () => {
-  let metricService: MetricServiceMock;
-
-  function setup(inputs: { asset: Asset; isEditing?: boolean; canManage?: boolean }) {
+  function setup(inputs: { asset: Asset; readings?: AssetReadings; canManage?: boolean; isSelected?: boolean }) {
     const fixture = TestBed.createComponent(AssetCardComponent);
-    fixture.componentRef.setInput('asset', inputs.asset);
-    if (inputs.isEditing !== undefined) {
-      fixture.componentRef.setInput('isEditing', inputs.isEditing);
-    }
-    if (inputs.canManage !== undefined) {
-      fixture.componentRef.setInput('canManage', inputs.canManage);
-    }
+    for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
     fixture.detectChanges();
     return fixture;
+  }
+
+  function received(snapshots: MetricSnapshot[], failed = false): AssetReadings {
+    return { snapshots, failed, checkedAt: Date.now() };
   }
 
   const asset: Asset = {
@@ -36,12 +29,7 @@ describe('AssetCardComponent', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [AssetCardComponent],
-      providers: [
-        { provide: MetricService, useClass: MetricServiceMock },
-        { provide: AssetService, useClass: AssetServiceMock },
-      ],
     }).compileComponents();
-    metricService = TestBed.inject(MetricService) as unknown as MetricServiceMock;
   });
 
   it('renders the asset name and status badge', () => {
@@ -55,55 +43,32 @@ describe('AssetCardComponent', () => {
     ).not.toBeNull();
   });
 
-  it('renders three metric gauges from the latest snapshot', () => {
-    metricService.history$ = (_) =>
-      of([
-        {
-          assetId: 'a-1',
-          cpuUsage: 42,
-          memoryUsage: 61,
-          diskUsage: 83,
-          collectedAt: '2026-07-01T00:00:00Z',
-        },
-      ]);
-
-    const fixture = setup({ asset });
-    const gauges = fixture.debugElement.queryAll(
-      By.css('[data-testid="metric-gauge"]'),
-    );
-
-    expect(gauges.length).toBe(3);
-    // CPU value visible from snapshot
-    const values = gauges.map(
-      (g) =>
-        g.query(By.css('[data-testid="gauge-value"]')).nativeElement.textContent,
-    );
-    expect(values.some((v) => v?.includes('42'))).toBe(true);
+  it('renders the latest value of the three metrics', () => {
+    const at = (cpuUsage: number) => ({
+      assetId: 'a-1', cpuUsage, memoryUsage: 61, diskUsage: 83, collectedAt: '2026-07-01T00:00:00Z',
+    });
+    const fixture = setup({ asset, readings: received([at(10), at(42)]) });
+    const values = fixture.debugElement
+      .queryAll(By.css('[data-testid="tile-value"]'))
+      .map((v) => v.nativeElement.textContent.trim());
+    expect(values).toEqual(['42%', '61%', '83%']);
   });
 
-  it('renders a stable empty state when metrics history is empty', () => {
-    metricService.history$ = (_) => of([]);
-
-    const fixture = setup({ asset });
-    expect(
-      fixture.debugElement.query(By.css('[data-testid="sparkline-empty"]')),
-    ).not.toBeNull();
-    expect(
-      fixture.debugElement.queryAll(By.css('[data-testid="metric-gauge"]'))
-        .length,
-    ).toBe(3);
+  it('renders a stable empty state when there is no history', () => {
+    const fixture = setup({ asset, readings: received([]) });
+    expect(fixture.debugElement.queryAll(By.css('[data-testid="sparkline-empty"]')).length).toBe(3);
   });
 
-  it('emits requestEdit when the edit button is clicked', () => {
+  it('asks to open the details or the settings', () => {
     const fixture = setup({ asset });
-    let emitted = 0;
-    fixture.componentInstance.requestEdit.subscribe(() => (emitted += 1));
+    const events: string[] = [];
+    fixture.componentInstance.open.subscribe(() => events.push('open'));
+    fixture.componentInstance.edit.subscribe(() => events.push('edit'));
 
-    const btn = fixture.debugElement.query(By.css('[data-testid="edit-button"]'));
-    btn.nativeElement.click();
-    fixture.detectChanges();
+    fixture.debugElement.query(By.css('[data-testid="open-button"]')).nativeElement.click();
+    fixture.debugElement.query(By.css('[data-testid="edit-button"]')).nativeElement.click();
 
-    expect(emitted).toBe(1);
+    expect(events).toEqual(['open', 'edit']);
   });
 
   it('does not show the edit button when canManage is false', () => {
@@ -111,43 +76,6 @@ describe('AssetCardComponent', () => {
     expect(
       fixture.debugElement.query(By.css('[data-testid="edit-button"]')),
     ).toBeNull();
-  });
-
-  it('emits closeEdit when the cancel-edit button is clicked while editing', () => {
-    const fixture = setup({ asset, isEditing: true });
-    let emitted = 0;
-    fixture.componentInstance.closeEdit.subscribe(() => (emitted += 1));
-
-    const cancel = fixture.debugElement.query(
-      By.css('[data-testid="cancel-edit-button"]'),
-    );
-    cancel.nativeElement.click();
-    fixture.detectChanges();
-
-    expect(emitted).toBe(1);
-  });
-
-  it('shows the edit panel only when isEditing is true', () => {
-    const closed = setup({ asset, isEditing: false });
-    expect(
-      closed.debugElement.query(By.css('app-edit-asset-panel')),
-    ).toBeNull();
-
-    const open = setup({ asset, isEditing: true });
-    expect(
-      open.debugElement.query(By.css('app-edit-asset-panel')),
-    ).not.toBeNull();
-  });
-
-  it('requests its own metrics history by asset id exactly', () => {
-    let capturedId = '';
-    metricService.history$ = (id) => {
-      capturedId = id;
-      return of([]);
-    };
-
-    setup({ asset });
-    expect(capturedId).toBe('a-1');
   });
 
   describe('reading status', () => {
@@ -160,8 +88,7 @@ describe('AssetCardComponent', () => {
     });
 
     function status(readings: ReturnType<typeof reading>[], over: Partial<Asset> = {}) {
-      metricService.history$ = (_) => of(readings);
-      const fixture = setup({ asset: { ...asset, ...over } });
+      const fixture = setup({ asset: { ...asset, ...over }, readings: received(readings) });
       const el = fixture.debugElement.query(By.css('[data-testid="reading-status"]'))
         .nativeElement as HTMLElement;
       return { text: el.textContent!.trim(), state: el.getAttribute('data-state'), fixture };
@@ -170,22 +97,22 @@ describe('AssetCardComponent', () => {
     it('shows when the last reading was taken', () => {
       const { text, state } = status([reading(2), reading(1)]);
       expect(text).toContain('Last reading 1 min ago');
-      expect(state).toBe('ok');
+      expect(state).toBe('healthy');
     });
 
     it('warns when an active asset has stopped reporting', () => {
       const { text, state } = status([reading(12)]);
       expect(text).toContain('No recent data');
       expect(text).toContain('12 min ago');
-      expect(state).toBe('warning');
+      expect(state).toBe('attention');
     });
 
     it('warns when an active asset has never reported, and shows no 0% values', () => {
       const { text, state, fixture } = status([]);
       expect(text).toContain('No readings yet');
-      expect(state).toBe('warning');
+      expect(state).toBe('attention');
       const values = fixture.debugElement
-        .queryAll(By.css('[data-testid="gauge-value"]'))
+        .queryAll(By.css('[data-testid="tile-value"]'))
         .map((v) => v.nativeElement.textContent.trim());
       expect(values).toEqual(['—', '—', '—']);
     });
@@ -198,25 +125,23 @@ describe('AssetCardComponent', () => {
     });
 
     it('keeps the last readings when a request fails, and does not blame SSH', () => {
-      metricService.history$ = (_) => of([reading(2), reading(1)], null);
-      const fixture = setup({ asset });
+      const fixture = setup({ asset, readings: received([reading(2), reading(1)], true) });
       const el = fixture.debugElement.query(By.css('[data-testid="reading-status"]'));
 
       expect(el.nativeElement.textContent).toContain('Readings unavailable');
       expect(
-        fixture.debugElement.query(By.css('[data-testid="gauge-value"]')).nativeElement.textContent.trim(),
+        fixture.debugElement.query(By.css('[data-testid="tile-value"]')).nativeElement.textContent.trim(),
       ).toBe('10%');
     });
 
     it('never shows an invalid date as a fresh reading', () => {
       const { text, state } = status([{ ...reading(1), collectedAt: 'not-a-date' }]);
       expect(text).not.toContain('NaN');
-      expect(state).toBe('warning');
+      expect(state).toBe('attention');
     });
 
     it('does not warn while the first request is still pending', () => {
-      metricService.history$ = (_) => NEVER;
-      const el = setup({ asset }).debugElement.query(By.css('[data-testid="reading-status"]'));
+      const el = setup({ asset, readings: NO_READINGS }).debugElement.query(By.css('[data-testid="reading-status"]'));
       expect(el.nativeElement.getAttribute('data-state')).toBe('loading');
     });
   });

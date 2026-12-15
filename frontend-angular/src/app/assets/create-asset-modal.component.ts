@@ -1,9 +1,18 @@
-import { ChangeDetectionStrategy, Component, inject, input, output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  effect,
+  ElementRef,
+  inject,
+  input,
+  output,
+  viewChild,
+} from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 
 import { AssetService } from '../core/asset.service';
 import { ApiError } from '../core/api-error';
-import { ASSET_TYPES, AssetType } from '../core/models';
+import { ASSET_TYPE_LABELS, ASSET_TYPES, AssetType } from '../core/models';
 import { HOST_ERROR, hostValidators } from './host-pattern';
 
 /**
@@ -19,6 +28,7 @@ import { HOST_ERROR, hostValidators } from './host-pattern';
 @Component({
   selector: 'app-create-asset-modal',
   standalone: true,
+  host: { '(document:keydown.escape)': 'onEscape()' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ReactiveFormsModule],
   template: `
@@ -28,16 +38,19 @@ import { HOST_ERROR, hostValidators } from './host-pattern';
         data-testid="create-modal"
         (click)="onBackdropClick($event)"
       >
-        <div class="modal" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="create-title" (click)="$event.stopPropagation()">
           <div class="modal__head">
-            <h2 class="modal__title">Add Asset</h2>
+            <h2 id="create-title" class="modal__title">Add asset</h2>
             <button
               type="button"
-              class="modal__close"
+              class="icon-btn"
+              aria-label="Close"
               data-testid="modal-close"
               (click)="close.emit()"
             >
-              ×
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                <path d="M6 6l12 12M18 6 6 18" />
+              </svg>
             </button>
           </div>
 
@@ -45,7 +58,9 @@ import { HOST_ERROR, hostValidators } from './host-pattern';
             <label class="field">
               <span class="field__label">Name</span>
               <input
+                class="control"
                 type="text"
+                #firstField
                 data-testid="form-name"
                 formControlName="name"
               />
@@ -53,16 +68,17 @@ import { HOST_ERROR, hostValidators } from './host-pattern';
 
             <label class="field">
               <span class="field__label">Type</span>
-              <select data-testid="form-type" formControlName="type">
+              <select class="control" data-testid="form-type" formControlName="type">
                 @for (t of assetTypes; track t) {
-                  <option [value]="t">{{ t }}</option>
+                  <option [value]="t">{{ typeLabels[t] }}</option>
                 }
               </select>
             </label>
 
             <label class="field">
-              <span class="field__label">IP address / hostname</span>
+              <span class="field__label">IP address or hostname</span>
               <input
+                class="control"
                 type="text"
                 data-testid="form-ip"
                 formControlName="ipAddress"
@@ -75,6 +91,7 @@ import { HOST_ERROR, hostValidators } from './host-pattern';
             <label class="field">
               <span class="field__label">SSH username</span>
               <input
+                class="control"
                 type="text"
                 data-testid="form-username"
                 formControlName="username"
@@ -84,6 +101,7 @@ import { HOST_ERROR, hostValidators } from './host-pattern';
             <label class="field">
               <span class="field__label">SSH password</span>
               <input
+                class="control"
                 type="password"
                 data-testid="form-password"
                 formControlName="password"
@@ -99,7 +117,7 @@ import { HOST_ERROR, hostValidators } from './host-pattern';
             <div class="modal__actions">
               <button
                 type="button"
-                class="modal__cancel"
+                class="btn btn--quiet"
                 data-testid="modal-cancel"
                 (click)="close.emit()"
               >
@@ -107,11 +125,11 @@ import { HOST_ERROR, hostValidators } from './host-pattern';
               </button>
               <button
                 type="submit"
-                class="modal__submit"
+                class="btn btn--primary"
                 data-testid="modal-submit"
                 [disabled]="form.invalid || submitting"
               >
-                {{ submitting ? 'Saving…' : 'Save' }}
+                {{ submitting ? 'Adding…' : 'Add asset' }}
               </button>
             </div>
           </form>
@@ -124,65 +142,41 @@ import { HOST_ERROR, hostValidators } from './host-pattern';
       .modal__backdrop {
         position: fixed;
         inset: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
         z-index: 40;
-        background: rgba(0, 0, 0, 0.6);
+        display: grid;
+        place-items: center;
+        overflow-y: auto;
+        padding: var(--spacing-md);
+        background: rgb(5 7 10 / 0.72);
       }
       .modal {
-        background: var(--bg-card);
-        border: 1px solid var(--border-subtle);
-        border-radius: var(--radius);
-        padding: var(--spacing-lg);
         width: 100%;
-        max-width: 30rem;
+        max-width: 32rem;
+        padding: 20px 24px 24px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius);
+        background: var(--bg-card);
       }
       .modal__head {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        margin-bottom: var(--spacing-md);
+        margin: 0 -10px 12px 0;
       }
       .modal__title {
         margin: 0;
-        font-size: 1rem;
-        color: var(--text-primary);
-      }
-      .modal__close {
-        background: transparent;
-        border: none;
-        color: var(--text-secondary);
-        font-size: 1.25rem;
-        line-height: 1;
+        font-size: 1.125rem;
+        font-weight: 600;
       }
       .modal__form {
-        display: flex;
-        flex-direction: column;
-        gap: var(--spacing-sm);
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
       }
-      .field {
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-      }
-      .field__label {
-        font-size: 0.75rem;
-        color: var(--text-secondary);
-      }
-      .field input,
-      .field select {
-        background: var(--bg-base);
-        border: 1px solid var(--border-strong);
-        border-radius: var(--radius-sm);
-        color: var(--text-primary);
-        font-size: 0.8125rem;
-        padding: 0.5rem;
-      }
-      .field__error {
-        margin: 0;
-        color: var(--danger);
-        font-size: 0.8125rem;
+      .modal__form > .field:nth-of-type(3),
+      .modal__form > .field__error,
+      .modal__actions {
+        grid-column: 1 / -1;
       }
       .modal__actions {
         display: flex;
@@ -190,24 +184,10 @@ import { HOST_ERROR, hostValidators } from './host-pattern';
         gap: var(--spacing-sm);
         margin-top: var(--spacing-sm);
       }
-      .modal__cancel {
-        background: transparent;
-        border: none;
-        color: var(--text-secondary);
-        font-size: 0.8125rem;
-      }
-      .modal__submit {
-        background: var(--accent);
-        border: none;
-        border-radius: var(--radius-sm);
-        color: #001018;
-        font-size: 0.8125rem;
-        font-weight: 600;
-        padding: 0.5rem 1rem;
-      }
-      .modal__submit:disabled {
-        opacity: 0.5;
-        cursor: not-allowed;
+      @media (max-width: 30rem) {
+        .modal__form {
+          grid-template-columns: minmax(0, 1fr);
+        }
       }
     `,
   ],
@@ -221,7 +201,10 @@ export class CreateAssetModalComponent {
   private readonly fb = inject(FormBuilder);
 
   readonly assetTypes: readonly AssetType[] = ASSET_TYPES;
+  readonly typeLabels = ASSET_TYPE_LABELS;
   readonly hostError = HOST_ERROR;
+
+  private readonly firstField = viewChild<ElementRef<HTMLInputElement>>('firstField');
 
   readonly form = this.fb.nonNullable.group({
     name: ['', [Validators.required]],
@@ -233,6 +216,15 @@ export class CreateAssetModalComponent {
 
   submitting = false;
   errorMessage: string | null = null;
+
+  constructor() {
+    // The first field exists only while the modal is open.
+    effect(() => this.firstField()?.nativeElement.focus());
+  }
+
+  onEscape(): void {
+    if (this.isOpen()) this.close.emit();
+  }
 
   onBackdropClick(_event: MouseEvent): void {
     this.close.emit();

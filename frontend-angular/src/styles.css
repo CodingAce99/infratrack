@@ -1,66 +1,227 @@
-/* Infratrack dark theme — Style C (Hybrid Ops/Modern).
- * Design tokens live here as CSS custom properties so presentational components can read
- * threshold colors and status visual states without hardcoding magic values. */
+/* Infratrack theme. Colour is reserved for data and state: the accent draws metric lines
+ * and marks what is selected, amber and red mean "look here", green means "active".
+ * Tokens live here so components never hardcode a colour. */
+
+@font-face {
+  font-family: 'IBM Plex Sans';
+  src: url('/fonts/ibm-plex-sans.woff2') format('woff2');
+  font-weight: 400 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  src: url('/fonts/ibm-plex-mono-400.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'IBM Plex Mono';
+  src: url('/fonts/ibm-plex-mono-500.woff2') format('woff2');
+  font-weight: 500;
+  font-display: swap;
+}
 
 :root {
-  /* Surfaces */
-  --bg-base: #0c0f14;
-  --bg-card: #111621;
-  --bg-card-hover: #161c28;
-  --border-subtle: #1f2632;
-  --border-strong: #2a3340;
+  color-scheme: dark;
+
+  /* Surfaces: cards are darker than the page, like screens set into a panel */
+  --bg-base: #141922;
+  --bg-card: #0c0f14;
+  --bg-card-hover: #0f131a;
+  --bg-control: #1a202b;
+  --border-subtle: #232a36;
+  --border-strong: #364050;
 
   /* Text */
-  --text-primary: #e6edf3;
-  --text-secondary: #9aa7b5;
-  --text-muted: #6b7785;
+  --text-primary: #eef2f6;
+  --text-secondary: #a9b4c1;
+  --text-muted: #8692a1;
 
-  /* Status colors (border-left 3px encodes asset status) */
+  /* Configured status */
   --status-active: #4ade80;
-  --status-maintenance: #fbbf24;
-  --status-inactive: #6b7785;
+  --status-neutral: #8692a1;
 
   /* Metric threshold bands */
-  --metric-ok: #4ade80;          /* 0-60% */
+  --metric-ok: #5cc4f5;          /* 0-60% */
   --metric-warning: #fbbf24;     /* 60-80% */
-  --metric-critical: #ef4444;    /* 80-100% */
+  --metric-critical: #f87171;    /* 80-100% */
 
-  /* Accent / interactive */
-  --accent: #38bdf8;
-  --accent-hover: #7dd3fc;
-  --danger: #ef4444;
-  --danger-hover: #fca5a5;
+  /* Interactive */
+  --accent: #5cc4f5;
+  --danger: #f87171;
 
   /* Layout */
-  --radius: 10px;
+  --radius: 8px;
   --radius-sm: 6px;
   --spacing-xs: 4px;
   --spacing-sm: 8px;
   --spacing-md: 16px;
   --spacing-lg: 24px;
   --spacing-xl: 32px;
-  --font-mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace;
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --topbar-height: 56px;
+  --font-mono: 'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace;
+  --font-sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 
-html, body {
+html,
+body {
   margin: 0;
   padding: 0;
+  min-height: 100%;
   background: var(--bg-base);
   color: var(--text-primary);
   font-family: var(--font-sans);
-  min-height: 100%;
+  font-size: 16px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select {
+  font: inherit;
 }
 
 button {
-  font-family: inherit;
   cursor: pointer;
 }
 
-input, select, textarea {
-  font-family: inherit;
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Shared controls */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.btn:hover:not(:disabled) {
+  border-color: var(--text-muted);
+  background: var(--bg-control);
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.btn--primary {
+  border-color: var(--text-primary);
+  background: var(--text-primary);
+  color: var(--bg-card);
+}
+.btn--primary:hover:not(:disabled) {
+  border-color: #fff;
+  background: #fff;
+}
+.btn--danger {
+  border-color: color-mix(in srgb, var(--danger) 45%, transparent);
+  color: var(--danger);
+}
+.btn--danger:hover:not(:disabled) {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+}
+.btn--quiet {
+  border-color: transparent;
+  color: var(--text-secondary);
+}
+
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+}
+.icon-btn:hover {
+  background: var(--bg-control);
+  color: var(--text-primary);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.field__label {
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+.field__error {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--danger);
+}
+.control {
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-base);
+  color: var(--text-primary);
+  font-size: 0.9375rem;
+}
+.control::placeholder {
+  color: var(--text-muted);
+}
+.control:hover {
+  border-color: var(--text-muted);
+}
+.control:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+  border-color: transparent;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* iOS zooms into inputs below 16px */
+@media (max-width: 40rem) {
+  .control {
+    font-size: 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

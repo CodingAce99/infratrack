@@ -20,6 +20,8 @@ import {
  * mock/assertion ratio low and the component under test unaware of HTTP.
  */
 export class AssetServiceMock {
+  /** One finished request: the real service goes true, then false. */
+  loading$: Observable<boolean> = of(true, false);
   refresh = jasmine.createSpy('refresh');
   createAsset = jasmine
     .createSpy('createAsset')

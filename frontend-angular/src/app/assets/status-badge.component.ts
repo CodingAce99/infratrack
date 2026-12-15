@@ -1,18 +1,10 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
-import { AssetStatus } from '../core/models';
-
-/** Status label lookup so the template never hardcodes display strings. */
-const STATUS_LABELS: Readonly<Record<AssetStatus, string>> = {
-  ACTIVE: 'Active',
-  MAINTENANCE: 'Maintenance',
-  INACTIVE: 'Inactive',
-};
+import { ASSET_STATUS_LABELS, AssetStatus } from '../core/models';
 
 /**
- * Pure presentational status pill. Receives an `AssetStatus` input and renders
- * the matching label plus a `data-status` attribute that the theme styles use
- * to apply the status color. Has no API access and no service dependencies.
+ * Configured status of an asset. The dot differs in shape as well as colour
+ * (full, half, empty), so the status never depends on colour alone.
  */
 @Component({
   selector: 'app-status-badge',
@@ -20,7 +12,7 @@ const STATUS_LABELS: Readonly<Record<AssetStatus, string>> = {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <span class="status-badge" [attr.data-status]="status()" data-testid="status-badge">
-      ● {{ label() }}
+      <span class="status-badge__dot" aria-hidden="true"></span>{{ label() }}
     </span>
   `,
   styles: [
@@ -28,32 +20,28 @@ const STATUS_LABELS: Readonly<Record<AssetStatus, string>> = {
       .status-badge {
         display: inline-flex;
         align-items: center;
-        gap: var(--spacing-xs);
-        font-family: var(--font-mono);
-        font-size: 0.75rem;
-        font-weight: 500;
-        padding: 0.125rem 0.5rem;
-        border-radius: 9999px;
+        gap: 7px;
+        font-size: 0.8125rem;
+        white-space: nowrap;
+        color: var(--text-secondary);
       }
-      .status-badge[data-status='ACTIVE'] {
-        background: color-mix(in srgb, var(--status-active) 12%, transparent);
-        color: var(--status-active);
+      .status-badge__dot {
+        width: 9px;
+        height: 9px;
+        border: 1.5px solid var(--status-neutral);
+        border-radius: 50%;
       }
-      .status-badge[data-status='MAINTENANCE'] {
-        background: color-mix(in srgb, var(--status-maintenance) 12%, transparent);
-        color: var(--status-maintenance);
+      [data-status='ACTIVE'] .status-badge__dot {
+        border-color: var(--status-active);
+        background: var(--status-active);
       }
-      .status-badge[data-status='INACTIVE'] {
-        background: color-mix(in srgb, var(--status-inactive) 12%, transparent);
-        color: var(--status-inactive);
+      [data-status='MAINTENANCE'] .status-badge__dot {
+        background: linear-gradient(90deg, var(--status-neutral) 50%, transparent 50%);
       }
     `,
   ],
 })
 export class StatusBadgeComponent {
   readonly status = input.required<AssetStatus>();
-
-  label(): string {
-    return STATUS_LABELS[this.status()];
-  }
+  readonly label = computed(() => ASSET_STATUS_LABELS[this.status()]);
 }

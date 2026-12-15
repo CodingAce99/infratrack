@@ -1,7 +1,7 @@
 /**
  * Threshold band for a metric percentage value, mirroring the dark theme
  * design tokens in `styles.css`:
- *   - ok       0-60%   (--metric-ok, green)
+ *   - ok       0-60%   (--metric-ok, blue)
  *   - warning  60-80%  (--metric-warning, amber)
  *   - critical 80-100% (--metric-critical, red)
  */
@@ -22,4 +22,9 @@ export function metricThresholdColor(value: number): ThresholdBand {
   if (clamped <= OK_MAX) return 'ok';
   if (clamped <= WARNING_MAX) return 'warning';
   return 'critical';
+}
+
+/** Colour token for a metric line. `null` means there is no reading. */
+export function metricColor(value: number | null): string {
+  return value === null ? 'var(--text-muted)' : `var(--metric-${metricThresholdColor(value)})`;
 }
