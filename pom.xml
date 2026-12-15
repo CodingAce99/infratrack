@@ -29,6 +29,8 @@
         <sshj.version>0.40.0</sshj.version>
         <springdoc.version>2.8.17</springdoc.version>
         <jacoco.version>0.8.16</jacoco.version>
+        <!-- Empty default, so tests also run when JaCoCo does not set it -->
+        <argLine/>
         <jjwt.version>0.13.0</jjwt.version>
     </properties>
 
