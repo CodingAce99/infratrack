@@ -1,7 +1,7 @@
 import { inject, Injectable } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Observable, of, Subject, timer } from 'rxjs';
-import { catchError, switchMap } from 'rxjs/operators';
+import { catchError, map, switchMap } from 'rxjs/operators';
 
 import { ApiError } from './api-error';
 import { MetricSnapshot } from './models';
@@ -38,6 +38,9 @@ export class MetricService {
     return timer(0, METRIC_POLL_INTERVAL_MS).pipe(
       switchMap(() =>
         this.http.get<MetricSnapshot[]>(this.historyUrl(assetId)).pipe(
+          // The API returns the newest snapshot first. Cards and sparklines read
+          // left to right, with the current value last.
+          map((snapshots) => [...(snapshots ?? [])].reverse()),
           catchError((err: HttpErrorResponse) => {
             this.errorSubject.next(this.toApiError(err));
             return of<MetricSnapshot[]>([]);
