@@ -60,6 +60,24 @@ describe('MetricService', () => {
     expect(last[0].cpuUsage).toBe(55);
   }));
 
+  it('emits snapshots oldest first although the API returns newest first', fakeAsync(() => {
+    let last: MetricSnapshot[] = [];
+    const sub = service.history$('a-1').subscribe((data) => (last = [...data]));
+
+    tick(0);
+    httpMock.expectOne(historyUrl('a-1')).flush([
+      snapshot({ cpuUsage: 30, collectedAt: '2026-06-25T12:02:00Z' }),
+      snapshot({ cpuUsage: 20, collectedAt: '2026-06-25T12:01:00Z' }),
+      snapshot({ cpuUsage: 10, collectedAt: '2026-06-25T12:00:00Z' }),
+    ]);
+    flushMicrotasks();
+
+    sub.unsubscribe();
+    discardPeriodicTasks();
+
+    expect(last.map((s) => s.cpuUsage)).toEqual([10, 20, 30]);
+  }));
+
   it('polls the same history endpoint on a 60-second cadence', fakeAsync(() => {
     const captures: number[][] = [];
     const sub = service.history$('a-1').subscribe((data) => {
