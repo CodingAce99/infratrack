@@ -4,9 +4,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AssetService } from '../core/asset.service';
 import { ApiError } from '../core/api-error';
 import { ASSET_TYPES, AssetType } from '../core/models';
-
-/** IPv4 or RFC 1123 hostname — matches the backend `CreateAssetRequest` pattern. */
-const IP_HOST_PATTERN = /^([0-9]{1,3}(\.[0-9]{1,3}){3}|[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)$/;
+import { HOST_ERROR, hostValidators } from './host-pattern';
 
 /**
  * Create-asset modal. Owns a `ReactiveFormsModule` five-field form (name, type,
@@ -69,6 +67,9 @@ const IP_HOST_PATTERN = /^([0-9]{1,3}(\.[0-9]{1,3}){3}|[a-zA-Z0-9]([a-zA-Z0-9-]*
                 data-testid="form-ip"
                 formControlName="ipAddress"
               />
+              @if (form.controls.ipAddress.dirty && form.controls.ipAddress.invalid) {
+                <span class="field__error" data-testid="form-ip-error" role="alert">{{ hostError }}</span>
+              }
             </label>
 
             <label class="field">
@@ -220,11 +221,12 @@ export class CreateAssetModalComponent {
   private readonly fb = inject(FormBuilder);
 
   readonly assetTypes: readonly AssetType[] = ASSET_TYPES;
+  readonly hostError = HOST_ERROR;
 
   readonly form = this.fb.nonNullable.group({
     name: ['', [Validators.required]],
     type: ['SERVER' as AssetType, [Validators.required]],
-    ipAddress: ['', [Validators.required, Validators.pattern(IP_HOST_PATTERN)]],
+    ipAddress: ['', hostValidators],
     username: ['', [Validators.required]],
     password: ['', [Validators.required]],
   });
