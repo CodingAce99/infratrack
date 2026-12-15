@@ -6,6 +6,7 @@ import com.infratrack.infrastructure.security.JwtAuthenticationFilter;
 import com.infratrack.infrastructure.security.MdcCorrelationFilter;
 import com.infratrack.infrastructure.security.RestAccessDeniedHandler;
 import com.infratrack.infrastructure.security.RestAuthenticationEntryPoint;
+import jakarta.servlet.DispatcherType;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -119,6 +120,10 @@ public class SecurityConfig {
                 //    Rules 3 and 4 are an intentional pair — do not reorder them.
                 // 5. Anything else requires authentication (future endpoints stay protected).
                 .authorizeHttpRequests(auth -> auth
+                        // The container re-dispatches errors to /error without running the JWT
+                        // filter again. Without this rule a valid caller would get 401 instead
+                        // of the real status. A direct request to /error still needs a token.
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/login").permitAll()
                         .requestMatchers("/actuator/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/assets/**").hasAnyRole("ADMIN", "VIEWER")

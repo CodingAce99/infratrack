@@ -29,8 +29,9 @@ server:
   compression:
     enabled: true
   error:
-    include-message: always
-    include-stacktrace: on_param
+    # Internal details stay in the logs, never in the response.
+    include-message: never
+    include-stacktrace: never
 
 logging:
   level:

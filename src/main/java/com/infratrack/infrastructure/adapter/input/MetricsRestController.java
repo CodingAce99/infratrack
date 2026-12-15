@@ -4,6 +4,7 @@ import com.infratrack.application.port.input.MonitorAssetUseCase;
 import com.infratrack.domain.model.AssetId;
 import com.infratrack.domain.model.MetricSnapshot;
 import com.infratrack.infrastructure.adapter.input.dto.MetricSnapshotResponse;
+import jakarta.validation.constraints.Min;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -31,7 +32,7 @@ public class MetricsRestController {
     @GetMapping("/{id}/metrics/history")
     public ResponseEntity<List<MetricSnapshotResponse>> getMetricsHistory(
             @PathVariable String id,
-            @RequestParam(defaultValue = "20") int limit) {
+            @RequestParam(defaultValue = "20") @Min(1) int limit) {
         List<MetricSnapshot> history = monitorUseCase.getHistory(AssetId.of(id), limit);
         return ResponseEntity.ok(
                 history.stream().map(MetricSnapshotResponse::from).toList()
