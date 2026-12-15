@@ -6,7 +6,11 @@
 
 Infratrack bridges the gap between physical inventory and the logical state of an IT infrastructure — providing a single source of truth for assets, credentials, and real-time health metrics.
 
-> **Why this project?** Managing IT assets typically means scattered spreadsheets, stale CMDBs, and credentials stored in plaintext. Infratrack solves this with a clean REST API backed by encrypted storage and proactive SSH monitoring — built on enterprise-grade architecture patterns.
+> **Why this project?** Managing IT assets typically means scattered spreadsheets, stale CMDBs, and credentials stored in plaintext. Infratrack solves this with a clean REST API backed by encrypted storage and proactive SSH monitoring.
+
+![Infratrack dashboard with five assets: one reporting, three paused and one that does not answer](docs/images/dashboard.png)
+
+[Quick start](#quick-start) · [Five-minute demo](docs/DEMO.md) · [Architecture](docs/ARCHITECTURE.md) · [Limitations](#limitations) · [Changelog](CHANGELOG.md)
 
 ---
 
@@ -20,7 +24,7 @@ Infratrack bridges the gap between physical inventory and the logical state of a
 - **CI + Docker** — GitHub Actions runs the backend and frontend tests on every push and pull request to `main`. Multi-stage builds produce a JRE image and an nginx image. One command starts the whole system.
 - **Versioned schema** — Database changes managed by Flyway migrations. Each schema change is a numbered, immutable SQL file applied incrementally, recorded in `flyway_schema_history`.
 - **Three execution profiles** — `dev` (in-memory, instant feedback), `demo` (PostgreSQL + real SSH to Alpine containers), `prod` (real infrastructure).
-- **Virtual Threads** — Java 21 Virtual Threads for non-blocking parallel SSH collection with per-asset fault isolation.
+- **Virtual Threads** — Java 21 Virtual Threads for parallel SSH collection with per-asset fault isolation.
 - **Automated tests** for the domain, services, REST API, security rules and Angular dashboard, including checks that secrets never appear in responses or `toString()`.
 
 ---
@@ -38,7 +42,8 @@ Infratrack bridges the gap between physical inventory and the logical state of a
 | Frontend | Angular 19, TypeScript, RxJS, Karma/Jasmine |
 | CI | GitHub Actions |
 | Containerization | Docker, Docker Compose, multi-stage builds |
-| Testing | JUnit 5, Mockito |
+| Testing | JUnit 5, Mockito, Testcontainers, JaCoCo |
+| API documentation | OpenAPI 3 with Swagger UI (`dev` and `demo`) |
 | Observability | Spring Boot Actuator, Micrometer + Prometheus, structured logging with MDC |
 
 ---
@@ -154,7 +159,7 @@ flowchart LR
 
 **Virtual Threads**
 
-The monitoring scheduler collects metrics from all active assets in parallel using Java 21 Virtual Threads. Each SSH connection runs in its own Virtual Thread via `Thread.startVirtualThread()` — lightweight, non-blocking, and with per-asset fault isolation. A single failed connection never blocks the collection of other assets.
+The monitoring scheduler collects metrics from all active assets in parallel using Java 21 Virtual Threads. Each SSH connection runs in its own Virtual Thread via `Thread.startVirtualThread()` — cheap to start and with per-asset fault isolation. A single failed connection never blocks the collection of other assets.
 
 ### Domain Events
 
@@ -214,6 +219,8 @@ cd frontend-angular && npm ci && npm test  # frontend, needs Chrome
 ---
 
 ## API Reference
+
+Interactive documentation in `dev` and `demo`: <http://localhost:8080/swagger-ui.html>. It is disabled in `prod`.
 
 ### Authentication
 
@@ -346,7 +353,7 @@ The encryption converter is transparent to the domain — it operates at the JPA
 
 ## Testing
 
-Backend tests by layer. CI also runs the Angular specs and the production build.
+**Backend coverage in v1.0.0: 91.7% of lines and 84.8% of branches**, measured with JaCoCo. CI also runs the Angular specs and the production build.
 
 | Layer | Strategy | Spring context |
 |-------|----------|----------------|
@@ -354,10 +361,12 @@ Backend tests by layer. CI also runs the Angular specs and the production build.
 | Application | Mockito-based service tests with mocked ports | None |
 | REST | `@WebMvcTest` with mocked use cases | Slice |
 | Security | Verify passwords never appear in responses or `toString()` | Varies |
+| Persistence | Migrations, encryption at rest and queries on a real PostgreSQL (Testcontainers, skipped without Docker) | Full |
 | Observability | Actuator health/metrics endpoints, MDC logging, Micrometer | Slice |
+| Architecture | Allow list of imports for `domain` and `application` | None |
 
 ```bash
-./mvnw test                          # All tests
+./mvnw clean verify                  # All tests and coverage (target/site/jacoco/index.html)
 ./mvnw test -Dtest=AssetServiceTest  # Specific class
 ```
 
@@ -387,6 +396,24 @@ Backend tests by layer. CI also runs the Angular specs and the production build.
 
 ---
 
+## Limitations
+
+What 1.0 does not do yet. The first five matter before exposing it outside a local network.
+
+- **SSH host keys are not verified.** Someone able to impersonate a host would receive its password.
+- **No login rate limit**, and the response time reveals whether a user exists.
+- **No TLS.** It needs a reverse proxy in front.
+- **The session token is kept in `localStorage`**, without a Content Security Policy.
+- **Containers run as root** and the demo opens the database and SSH ports.
+- Users cannot be managed from the API or the dashboard, and passwords cannot be changed.
+- The encryption key cannot be rotated.
+- Readings are never deleted, so the metrics table keeps growing.
+- Addresses are limited to 45 characters, and all hosts use the same SSH port and password login.
+- An SSH command that hangs after login has no time limit.
+- No alerts or notifications.
+
+---
+
 ## Roadmap
 
 | Phase | Status | Description |
@@ -404,8 +431,8 @@ Backend tests by layer. CI also runs the Angular specs and the production build.
 | 7.4 — Login UI + token storage | ✅ Done | Angular login page, token storage service, authenticated API calls |
 | 7.5 — Protected routes + 401/403 UX | ✅ Done | Browser auth flow, route protection, unauthorized/forbidden states |
 | 8 — Observability | ✅ Done | Spring Actuator, Micrometer metrics, structured logging with MDC |
-| 9 — 1.0 Release Hardening | In progress | Demo data, README polish, smoke-test checklist, final Docker/CI validation |
-| 10 — Frontend Polish | Post-1.0 | Loading skeletons, responsive improvements, animations, dark/light mode |
+| 9 — 1.0 Release Hardening | ✅ Done | Security fixes, demo data, coverage, documentation |
+| 10 — Frontend Polish | v1.1 | Loading skeletons, responsive improvements, animations, dark/light mode |
 | Research — Event Streaming | Future / Separate Project Candidate | Evaluate whether Kafka belongs in Infratrack or deserves a dedicated Kafka-first project |
 
 Infratrack 1.0 focuses on a complete infrastructure inventory and monitoring workflow. Event streaming is intentionally deferred until there is a concrete product need; Kafka may fit better as a dedicated Kafka-first project rather than an add-on to this roadmap.
@@ -426,7 +453,7 @@ infratrack/
 │   │   ├── model/             Asset family (Asset, AssetId, IpAddress, Credentials, MetricSnapshot)
 │   │   │                      + User family (User, UserId, Username, EncodedPassword, UserRole)
 │   │   ├── event/             AssetCreatedEvent, AssetStatusChangedEvent, AssetDeletedEvent
-│   │   └── exception/         Domain exceptions (InvalidUsernameException, UserAlreadyExistsException, …)
+│   │   └── exception/         Domain exceptions (InvalidUsernameException, …)
 │   │
 │   ├── application/
 │   │   ├── port/input/        ManageAssetUseCase, MonitorAssetUseCase
@@ -461,3 +488,9 @@ infratrack/
     ├── Dockerfile             Multi-stage: Node build → nginx serve
     └── angular.json           Angular CLI workspace config
 ```
+
+---
+
+## License
+
+[MIT](LICENSE)
