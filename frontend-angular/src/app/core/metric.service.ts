@@ -1,7 +1,7 @@
 import { inject, Injectable } from '@angular/core';
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { Observable, of, Subject, timer } from 'rxjs';
-import { catchError, map, switchMap } from 'rxjs/operators';
+import { catchError, map, switchMap, tap } from 'rxjs/operators';
 
 import { ApiError } from './api-error';
 import { MetricSnapshot } from './models';
@@ -28,6 +28,17 @@ export class MetricService {
 
   readonly error$: Observable<ApiError> = this.errorSubject.asObservable();
 
+  /** How far the server clock is ahead of this browser (milliseconds). */
+  private clockOffset = 0;
+
+  /**
+   * Current time on the server. Readings carry server times, so comparing them with the
+   * browser clock would report false gaps whenever the two clocks differ.
+   */
+  now(): number {
+    return Date.now() + this.clockOffset;
+  }
+
   /**
    * @param assetId The asset whose history should be polled.
    * @returns A hot observable that starts with an immediate fetch and re-fetches
@@ -37,10 +48,11 @@ export class MetricService {
   history$(assetId: string): Observable<MetricSnapshot[] | null> {
     return timer(0, METRIC_POLL_INTERVAL_MS).pipe(
       switchMap(() =>
-        this.http.get<MetricSnapshot[]>(this.historyUrl(assetId)).pipe(
+        this.http.get<MetricSnapshot[]>(this.historyUrl(assetId), { observe: 'response' }).pipe(
+          tap((response) => this.readClock(response.headers)),
           // The API returns the newest snapshot first. Charts read
           // left to right, with the current value last.
-          map((snapshots) => [...(snapshots ?? [])].reverse()),
+          map(({ body }) => [...(body ?? [])].reverse()),
           catchError((err: HttpErrorResponse) => {
             this.errorSubject.next(this.toApiError(err));
             return of(null);
@@ -48,6 +60,11 @@ export class MetricService {
         ),
       ),
     );
+  }
+
+  private readClock(headers: HttpHeaders): void {
+    const serverTime = Date.parse(headers.get('Date') ?? '');
+    if (!Number.isNaN(serverTime)) this.clockOffset = serverTime - Date.now();
   }
 
   private historyUrl(assetId: string): string {

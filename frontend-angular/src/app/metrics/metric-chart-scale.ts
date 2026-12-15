@@ -8,8 +8,8 @@ export interface ChartPoint {
 const MINUTE_MS = 60_000;
 const AXIS_MAX = [10, 20, 40, 60, 100] as const;
 const TIME_STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 240, 480, 1440].map((m) => m * MINUTE_MS);
-/** A longer silence is a gap in the line: drawing through it would invent readings. */
-const MAX_GAP_MS = 3 * MINUTE_MS;
+/** Three readings in a row without arriving: drawing through that would invent data. */
+const MISSED_READINGS = 3;
 
 /** Top of the axis. Always starts at zero and leaves some room above the highest value. */
 export function axisMax(values: readonly number[]): number {
@@ -26,17 +26,27 @@ export function timeTicks(start: number, end: number, maxTicks = 5): number[] {
   return ticks;
 }
 
+/** The usual distance between readings. The collection interval is configurable. */
+function typicalStep(points: readonly ChartPoint[]): number {
+  const steps = points.slice(1).map((point, i) => point.time - points[i].time);
+  return steps.sort((a, b) => a - b)[Math.floor(steps.length / 2)];
+}
+
 /** SVG path on a 100 x 100 box, split wherever readings are missing. */
 export function linePath(points: readonly ChartPoint[], max: number): string {
   if (points.length < 2) return '';
   const start = points[0].time;
   const span = points[points.length - 1].time - start || 1;
+  const maxGap = MISSED_READINGS * Math.max(MINUTE_MS, typicalStep(points));
+  const startsSegment = (i: number) => i === 0 || points[i].time - points[i - 1].time > maxGap;
+
   return points
     .map((point, i) => {
-      const jump = i === 0 || point.time - points[i - 1].time > MAX_GAP_MS;
+      const alone = startsSegment(i) && (i === points.length - 1 || startsSegment(i + 1));
       const x = round(((point.time - start) / span) * 100);
       const y = round(100 - (Math.min(point.value, max) / max) * 100);
-      return `${jump ? 'M' : 'L'}${x} ${y}`;
+      // A line from a point to itself is drawn as a dot.
+      return `${startsSegment(i) ? 'M' : 'L'}${x} ${y}${alone ? ` L${x} ${y}` : ''}`;
     })
     .join(' ');
 }

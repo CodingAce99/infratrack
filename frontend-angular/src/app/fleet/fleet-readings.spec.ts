@@ -14,7 +14,7 @@ describe('FleetReadings', () => {
     streams = {};
     const history$ = jasmine.createSpy('history$').and.callFake((id: string) => (streams[id] = new Subject()));
     TestBed.configureTestingModule({
-      providers: [FleetReadings, { provide: MetricService, useValue: { history$ } }],
+      providers: [FleetReadings, { provide: MetricService, useValue: { history$, now: () => 1234 } }],
     });
     fleet = TestBed.inject(FleetReadings);
   });
@@ -39,6 +39,12 @@ describe('FleetReadings', () => {
     streams['a'].next([snapshot]);
     streams['a'].next(null);
     expect(fleet.of('a')).toEqual(jasmine.objectContaining({ snapshots: [snapshot], failed: true }));
+  });
+
+  it('dates each answer with the server clock', () => {
+    fleet.track(['a']);
+    streams['a'].next([snapshot]);
+    expect(fleet.of('a').checkedAt).toBe(1234);
   });
 
   it('stops polling and forgets an asset that is gone', () => {

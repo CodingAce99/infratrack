@@ -167,4 +167,17 @@ describe('MetricService', () => {
     flushMicrotasks();
     discardPeriodicTasks();
   }));
+
+  it('follows the server clock, so a wrong browser clock does not look like missing readings', fakeAsync(() => {
+    const twoMinutesAhead = new Date(Date.now() + 120_000).toUTCString();
+    const sub = service.history$('a-1').subscribe();
+    tick(0);
+    httpMock.expectOne(historyUrl('a-1')).flush([snapshot()], { headers: { Date: twoMinutesAhead } });
+
+    // The header has no milliseconds.
+    expect(Math.abs(service.now() - Date.now() - 120_000)).toBeLessThan(1001);
+
+    sub.unsubscribe();
+    discardPeriodicTasks();
+  }));
 });

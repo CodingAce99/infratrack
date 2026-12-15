@@ -27,6 +27,16 @@ describe('metric chart scale', () => {
     expect(linePath(points, 10).match(/M/g)!.length).toBe(2);
   });
 
+  it('draws a lone reading after a gap as a dot', () => {
+    const points = [0, 1, 2, 10].map((m) => ({ time: m * MIN, value: 5 }));
+    expect(linePath(points, 10)).toMatch(/M100 50 L100 50$/);
+  });
+
+  it('keeps the line whole when readings are collected less often', () => {
+    const points = [0, 5, 10, 15].map((m) => ({ time: m * MIN, value: 5 }));
+    expect(linePath(points, 10).match(/M/g)!.length).toBe(1);
+  });
+
   it('draws nothing with fewer than two points, and survives equal times', () => {
     expect(linePath([{ time: 0, value: 5 }], 10)).toBe('');
     expect(linePath([{ time: 5, value: 5 }, { time: 5, value: 6 }], 10)).not.toContain('NaN');

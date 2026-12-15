@@ -10,7 +10,7 @@ export interface AssetReadings {
   readonly snapshots: readonly MetricSnapshot[] | null;
   /** The last request to the API failed, which says nothing about the host. */
   readonly failed: boolean;
-  /** When the last response arrived (epoch milliseconds). */
+  /** When the last response arrived, on the server clock (epoch milliseconds). */
   readonly checkedAt: number;
 }
 
@@ -59,7 +59,7 @@ export class FleetReadings implements OnDestroy {
             // Keep the last good readings when a request fails.
             snapshots: snapshots ?? this.of(id).snapshots,
             failed: snapshots === null,
-            checkedAt: Date.now(),
+            checkedAt: this.metricService.now(),
           }),
         ),
       ),

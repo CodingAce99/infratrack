@@ -410,10 +410,13 @@ FRONTEND
   plugins array — a minimal config with only customLaunchers breaks Karma with
   "You need to include some adapter that implements __karma__.start method!".
 • State root: AssetService/MetricService (RxJS BehaviorSubjects/timers). No global store.
-  DashboardComponent owns editingAssetId (single-edit invariant) and a 60s interaction-safe
-  refresh suppressed while a modal/panel is open.
+  DashboardComponent owns `selection` (one open asset, so one form at most) and a 60s refresh
+  suppressed while the create dialog or the Settings tab is open.
 • Per-asset metrics: FleetReadings keeps one MetricService.history$(id) subscription per asset and
-  stops it when the asset disappears or the dashboard is destroyed.
+  stops it when the asset disappears or the dashboard is destroyed. Compare reading times with
+  MetricService.now() (server clock, from the Date header), never with Date.now().
+• Signal required inputs are NOT readable in field initializers/constructor (NG0950): build
+  FormControls in ngOnInit.
 • Relative /api URLs work in dev (proxy.conf.json) and Docker (nginx). No API_BASE_URL needed.
 • Save-per-section, not Save-all: backend exposes three separate endpoints for status, IP and
   credentials. Each section in EditAssetPanel has its own Save button mapped 1:1. Do NOT attempt

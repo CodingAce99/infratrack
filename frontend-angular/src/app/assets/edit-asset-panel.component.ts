@@ -223,7 +223,10 @@ export class EditAssetPanelComponent implements OnInit {
         password: this.passwordControl.value,
       })
       .subscribe({
-        next: () => this.updated.emit(),
+        next: () => {
+          this.passwordControl.reset();
+          this.updated.emit();
+        },
         error: (err: unknown) => {
           this.credError =
             err instanceof ApiError ? err.message : 'Failed to update credentials';

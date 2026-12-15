@@ -523,6 +523,32 @@ describe('DashboardComponent', () => {
       expect(panel(fixture)).toBeNull();
     });
 
+    it('keeps what is half-written in other sections when one is saved', () => {
+      const fixture = setupFleet();
+      click(fixture, 'edit-button');
+      const address = () =>
+        fixture.debugElement.query(By.css('[data-testid="ip-input"]'))?.nativeElement as HTMLInputElement;
+      address().value = '10.9.9.9';
+      address().dispatchEvent(new Event('input'));
+
+      click(fixture, 'status-save');
+
+      expect(assetService.updateStatus).toHaveBeenCalledTimes(1);
+      expect(address()?.value).toBe('10.9.9.9');
+      expect(
+        fixture.debugElement.query(By.css('[data-testid="confirmation"]')).nativeElement.textContent,
+      ).toContain('gamma updated');
+    });
+
+    it('refreshes again when the asset being edited disappears', fakeAsync(() => {
+      const fixture = setupFleet();
+      click(fixture, 'edit-button');
+      emitAssets(fleet.filter((a) => a.id !== 'down'));
+      assetService.refresh.calls.reset();
+      tick(60_000);
+      expect(assetService.refresh).toHaveBeenCalledTimes(1);
+    }));
+
     it('does not offer settings to VIEWER users', () => {
       userSubject.next({ username: 'viewer', role: 'VIEWER' });
       const fixture = setupFleet();

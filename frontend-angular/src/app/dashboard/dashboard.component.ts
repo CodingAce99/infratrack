@@ -297,8 +297,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
     if (id) document.getElementById(`asset-${id}`)?.focus({ preventScroll: true });
   }
 
+  /** Stays in the settings: each section is saved on its own, and others may be half-written. */
   onUpdated(asset: Asset): void {
-    this.openAsset(asset.id, 'metrics');
     this.confirm(`${asset.name} updated`);
   }
 
@@ -359,7 +359,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   }
 
   private isFormOpen(): boolean {
-    return this.isCreateModalOpen() || this.selection()?.tab === 'settings';
+    return this.isCreateModalOpen() || (this.selected() !== null && this.selection()?.tab === 'settings');
   }
 
   private maybeRefresh(): void {
