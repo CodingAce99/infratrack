@@ -15,13 +15,13 @@ Infratrack bridges the gap between physical inventory and the logical state of a
 - **Hexagonal Architecture** — Domain layer with zero framework dependencies. Swappable adapters for REST, JPA, SSH, and in-memory storage.
 - **SSH Monitoring** — Proactive metric collection via SSHJ. A scheduler connects to assets over SSH, extracts CPU/memory/disk metrics, and persists historical data — all parallelized with Virtual Threads.
 - **Angular Dashboard with full CRUD** — Real-time monitoring UI built with Angular 19 and TypeScript. Create, edit, and delete assets directly from the dashboard via modal and inline edit panels. Auto-refreshing metrics with RxJS polling, sparkline charts via a custom SVG component (no chart library), and a dark ops-themed interface. Served as static assets through nginx with reverse proxy to the backend — zero CORS configuration needed.
-- **Domain Events** — Async event bus decouples asset lifecycle from downstream reactions. Events are pure Java records; adding new listeners requires zero changes to existing code.
+- **Domain Events** — Asset changes publish plain Java records through an output port after they are persisted. They are the extension point for future reactions: there are no listeners yet.
 - **Security by construction** — SSH credentials encrypted with AES-256-GCM at rest. API responses structurally cannot contain passwords (`AssetResponse` has no password field — not hidden, *absent*).
-- **CI/CD** — GitHub Actions pipeline validates every push. Multi-stage Docker build produces a minimal JRE image. `docker-compose up` starts the entire ecosystem in one command.
+- **CI + Docker** — GitHub Actions runs the backend and frontend tests on every push and pull request to `main`. Multi-stage builds produce a JRE image and an nginx image. One command starts the whole system.
 - **Versioned schema** — Database changes managed by Flyway migrations. Each schema change is a numbered, immutable SQL file applied incrementally, recorded in `flyway_schema_history`.
-- **Three execution profiles** — `dev` (H2, instant feedback), `demo` (PostgreSQL + real SSH to Alpine containers), `prod` (real infrastructure).
+- **Three execution profiles** — `dev` (in-memory, instant feedback), `demo` (PostgreSQL + real SSH to Alpine containers), `prod` (real infrastructure).
 - **Virtual Threads** — Java 21 Virtual Threads for non-blocking parallel SSH collection with per-asset fault isolation.
-- **173 tests** across domain, service, REST, and observability layers — including dedicated security tests that verify credentials never leak.
+- **Automated tests** for the domain, services, REST API, security rules and Angular dashboard, including checks that secrets never appear in responses or `toString()`.
 
 ---
 
@@ -36,7 +36,7 @@ Infratrack bridges the gap between physical inventory and the logical state of a
 | Encryption | AES-256-GCM via JPA AttributeConverter |
 | SSH | SSHJ 0.40.0 |
 | Frontend | Angular 19, TypeScript, RxJS, Karma/Jasmine |
-| CI/CD | GitHub Actions |
+| CI | GitHub Actions |
 | Containerization | Docker, Docker Compose, multi-stage builds |
 | Testing | JUnit 5, Mockito |
 | Observability | Spring Boot Actuator, Micrometer + Prometheus, structured logging with MDC |
@@ -158,7 +158,7 @@ The monitoring scheduler collects metrics from all active assets in parallel usi
 
 ### Domain Events
 
-Asset lifecycle changes publish domain events through a port interface (`DomainEventPublisher`). The domain defines the events as plain Java records; infrastructure adapters implement publishing (via Spring `ApplicationEventPublisher`) and listening. This decouples the service from any downstream reactions — adding a new listener requires zero changes to existing code.
+Asset lifecycle changes publish domain events through a port interface (`DomainEventPublisher`). The domain defines the events as plain Java records; an infrastructure adapter publishes them with Spring's `ApplicationEventPublisher`, synchronously and inside the application. No listener consumes them yet; adding one would not change the services.
 
 | Event | Trigger | Data |
 |-------|---------|------|
@@ -176,53 +176,40 @@ The dashboard supports full asset management from the UI: a "+ Add Asset" modal 
 
 ## Quick Start
 
-### Prerequisites
-
-- **Java 21** — [Eclipse Temurin](https://adoptium.net/)
-- **Docker Desktop** — for PostgreSQL and SSH targets in demo/prod profiles
-
-### Option 1: Full demo (recommended for evaluation)
+Requires Docker with Compose v2 and free ports 3000, 8080, 5433 and 2222. Java is not needed for this option.
 
 ```bash
 git clone https://github.com/CodingAce99/infratrack.git
 cd infratrack
-
-# Start everything: PostgreSQL + SSH target + API + Dashboard
-export INFRATRACK_ENCRYPTION_KEY=$(openssl rand -base64 32)
-docker-compose up -d
-
-# Create a demo asset (IP is the Docker hostname, not 127.0.0.1)
-curl -X POST http://localhost:8080/api/v1/assets \
-  -H "Content-Type: application/json" \
-  -d '{"name":"web-server-01","type":"SERVER","ipAddress":"web-server-01","username":"sshuser","password":"sshpass"}'
-
-# Open the dashboard
-# http://localhost:3000
-
-# Or query the API directly — wait 60s for the scheduler, then:
-curl http://localhost:8080/api/v1/assets/{id}/metrics/history
+docker compose up -d --build
 ```
 
-> **Tip:** Instead of using curl, you can create the asset directly from the dashboard at `localhost:3000` — click "+ Add Asset" in the header. The same modal supports status, IP and credential updates inline on each card.
+Open <http://localhost:3000> when `docker compose ps` shows `infratrack-app` as healthy, and log in:
 
-### Option 2: Dev mode (no Docker needed)
+| User | Password | Role |
+|------|----------|------|
+| `admin` | `admin123` | ADMIN: read and write |
+| `viewer` | `viewer123` | VIEWER: read only |
+
+These users exist only in the `demo` profile. The first start also loads four sample assets with 20 sample readings each. Only `web-server-01` is active: it points to the SSH container included in the stack and receives a real reading every minute.
+
+**Encryption key.** The demo uses a fixed, public key so stored assets stay readable between restarts. To use your own, set `INFRATRACK_ENCRYPTION_KEY` (`openssl rand -base64 32`) before the **first** start and keep it: assets saved with one key cannot be read with another. `docker compose down -v` deletes the demo database and starts over.
+
+### Development mode (no Docker)
+
+Requires Java 21. Uses in-memory storage and simulated metrics, and the API has **no authentication**. There is no login endpoint in this profile, so use the Docker demo for the dashboard.
 
 ```bash
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
+curl http://localhost:8080/api/v1/assets
 ```
 
-### Run tests
+### Tests
 
 ```bash
-./mvnw test
+./mvnw clean verify                      # backend
+cd frontend-angular && npm ci && npm test  # frontend, needs Chrome
 ```
-
-### Access
-
-| Service | URL | Description |
-|---------|-----|-------------|
-| Dashboard | http://localhost:3000 | Real-time monitoring UI |
-| REST API | http://localhost:8080/api/v1/assets | Backend API |
 
 ---
 
@@ -251,10 +238,8 @@ Response:
 }
 ```
 
-> Demo users (`admin` / `viewer`) are seeded automatically by Flyway. All `/api/v1/assets/**`
-> endpoints require the token — read access for any authenticated role, write access for ADMIN.
-> The login endpoint itself is public.
-
+> `admin123` works only in the `demo` profile. In `prod`, the first administrator is created from
+> `INFRATRACK_ADMIN_PASSWORD`.
 
 ### Asset endpoints
 
@@ -302,13 +287,18 @@ All endpoints under `/api/v1/assets`:
 ### Example: Create an asset
 
 ```bash
+TOKEN=$(curl -s -X POST http://localhost:8080/api/v1/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"admin","password":"admin123"}' | sed 's/.*"token":"\([^"]*\)".*/\1/')
+
 curl -X POST http://localhost:8080/api/v1/assets \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
-    "name": "web-server-01",
+    "name": "backup-server-01",
     "type": "SERVER",
-    "ipAddress": "web-server-01",
-    "username": "admin",
+    "ipAddress": "192.0.2.20",
+    "username": "sshuser",
     "password": "s3cr3t"
   }'
 ```
@@ -318,16 +308,15 @@ Response — note that `password` is never returned:
 ```json
 {
   "id": "123e4567-e89b-12d3-a456-426614174000",
-  "name": "web-server-01",
+  "name": "backup-server-01",
   "type": "SERVER",
-  "ipAddress": "web-server-01",
+  "ipAddress": "192.0.2.20",
   "status": "ACTIVE",
-  "username": "admin"
+  "username": "sshuser"
 }
 ```
 
-> **Note:** When running in Full Docker mode, use the Docker hostname (`web-server-01`).
-> When running the app on the host with `./mvnw spring-boot:run`, use `127.0.0.1`.
+> `192.0.2.20` is a documentation address, so this asset will not receive metrics.
 
 ### Asset types and statuses
 
@@ -342,9 +331,11 @@ Response — note that `password` is never returned:
 | Concern | Approach |
 |---------|----------|
 | Credentials at rest | AES-256-GCM encryption via JPA `AttributeConverter` |
-| Credentials in transit | HTTPS / TLS 1.3 |
+| User passwords | BCrypt hashes |
+| Credentials in transit | SSH to the monitored hosts. The application serves plain HTTP: outside a local demo, put it behind a reverse proxy that terminates TLS |
+| SSH host keys | Not verified yet, so use it only on networks you trust |
 | Credentials in API responses | `AssetResponse` structurally has no password field |
-| Credentials in logs | `Credentials.toString()` omits sensitive data |
+| Credentials in logs | Every type that carries a password, hash or token masks it in `toString()` |
 | Key management | Environment variable (`INFRATRACK_ENCRYPTION_KEY`) |
 | Authorization | Role-based: VIEWER reads, ADMIN reads and writes. Enforced by a JWT validation filter + URL rules in the SecurityFilterChain |
 | Actuator endpoints | `/actuator/**` is public — excluded from JWT enforcement. Only `health`, `info`, and `prometheus` are exposed |
@@ -355,7 +346,7 @@ The encryption converter is transparent to the domain — it operates at the JPA
 
 ## Testing
 
-**173 tests** passing across five layers:
+Backend tests by layer. CI also runs the Angular specs and the production build.
 
 | Layer | Strategy | Spring context |
 |-------|----------|----------------|
@@ -378,8 +369,10 @@ The encryption converter is transparent to the domain — it operates at the JPA
 
 | Variable | Required | Description |
 |----------|----------|-------------|
-| `INFRATRACK_ENCRYPTION_KEY` | demo + prod | AES-256 key, 32 bytes, Base64-encoded |
-| `INFRATRACK_JWT_SECRET` | demo + prod | JWT signing key (HMAC-SHA256), >= 32 bytes. Demo has a default; prod requires it |
+| `INFRATRACK_ENCRYPTION_KEY` | prod | AES-256 key, 32 bytes, Base64-encoded. `dev` and `demo` use a public default |
+| `INFRATRACK_JWT_SECRET` | prod | JWT signing key (HMAC-SHA256), at least 32 bytes. `demo` uses a public default |
+| `INFRATRACK_ADMIN_PASSWORD` | prod, first start | Password of the first administrator, 12 characters minimum. Ignored once a user exists |
+| `INFRATRACK_ADMIN_USERNAME` | no | Name of that administrator (default `admin`) |
 | `DATABASE_URL` | prod | PostgreSQL JDBC URL |
 | `DATABASE_USER` | prod | Database username |
 | `DATABASE_PASSWORD` | prod | Database password |
@@ -388,8 +381,8 @@ The encryption converter is transparent to the domain — it operates at the JPA
 
 | Profile | Database | SSH | Best for |
 |---------|----------|-----|----------|
-| `dev` | H2 in-memory | Mock | Fast local iteration, no Docker |
-| `demo` | PostgreSQL (Docker) | Real SSH to Alpine containers | Recruiter demos, integration testing |
+| `dev` | In-memory | Mock | Fast local iteration, no Docker, no authentication |
+| `demo` | PostgreSQL (Docker) | Real SSH to Alpine containers | Evaluation and demos |
 | `prod` | PostgreSQL (external) | Real SSHJ | Production deployment |
 
 ---
@@ -400,18 +393,18 @@ The encryption converter is transparent to the domain — it operates at the JPA
 |-------|--------|-------------|
 | 1 — Scaffolding | ✅ Done | Hexagonal package structure, Docker Compose, profile system |
 | 2 — Asset CRUD + Encryption | ✅ Done | Full CRUD with AES-256-GCM encrypted credentials |
-| 3 — DTO Layer + Domain Events | ✅ Done | Request/Response DTOs, Bean Validation, event bus |
+| 3 — DTO Layer + Domain Events | ✅ Done | Request/Response DTOs, Bean Validation, domain events |
 | 4 — SSH Monitoring | ✅ Done | Metrics collection, persistence, SSH connections, REST API |
 | 5 — Dashboard | ✅ Done | Angular 19 + TypeScript dashboard with full CRUD, RxJS polling and custom SVG sparklines |
 | 6 — CI/CD + Docker Cutover | ✅ Done | GitHub Actions, Angular build/test pipeline, nginx frontend, full Docker Compose runtime |
 | 6.5 — Flyway | ✅ Done | Versioned schema migrations replacing static schema.sql |
-| 7.1 — User persistence | ✅ Done | User domain, JPA persistence, BCrypt hashing, seeded demo users |
+| 7.1 — User persistence | ✅ Done | User domain, JPA persistence, BCrypt hashing, demo users |
 | 7.2 — JWT + login API | ✅ Done | Login endpoint returning signed JWT access tokens |
 | 7.3 — Security filter + roles | ✅ Done | Stateless JWT validation and ADMIN/VIEWER authorization |
-| 7.4 — Login UI + token storage | Next | Angular login page, token storage service, authenticated API calls |
-| 7.5 — Protected routes + 401/403 UX | Pending | Browser auth flow, route protection, unauthorized/forbidden states |
+| 7.4 — Login UI + token storage | ✅ Done | Angular login page, token storage service, authenticated API calls |
+| 7.5 — Protected routes + 401/403 UX | ✅ Done | Browser auth flow, route protection, unauthorized/forbidden states |
 | 8 — Observability | ✅ Done | Spring Actuator, Micrometer metrics, structured logging with MDC |
-| 9 — 1.0 Release Hardening | Pending | Demo data, README polish, smoke-test checklist, final Docker/CI validation |
+| 9 — 1.0 Release Hardening | In progress | Demo data, README polish, smoke-test checklist, final Docker/CI validation |
 | 10 — Frontend Polish | Post-1.0 | Loading skeletons, responsive improvements, animations, dark/light mode |
 | Research — Event Streaming | Future / Separate Project Candidate | Evaluate whether Kafka belongs in Infratrack or deserves a dedicated Kafka-first project |
 
@@ -456,6 +449,7 @@ infratrack/
 │
 ├── src/main/resources/
 │   ├── db/migration/          Flyway migrations (V1__initial_schema.sql, …)
+│   ├── db/demo/               Demo users, loaded only by the demo profile
 │   ├── application.yml        Base config (Flyway, JPA, datasource)
 │   └── application-{dev,demo,prod}.yml   Profile-specific overrides
 │

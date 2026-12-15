@@ -31,6 +31,9 @@ spring:
 
 # Deshabilitamos cifrado en dev para facilitar debugging
 infratrack:
+  encryption:
+    # Public key, only so dev starts without configuration. Never use it in prod.
+    key: ${INFRATRACK_ENCRYPTION_KEY:yt1+CDm1+7KdsybbxWrFcunLl8hnMTROPrEdi2daEuc=}
   security:
     encryption:
       enabled: false
