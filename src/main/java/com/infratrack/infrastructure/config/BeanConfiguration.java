@@ -1,13 +1,16 @@
 package com.infratrack.infrastructure.config;
 
+import com.infratrack.application.port.input.ActivityLogUseCase;
 import com.infratrack.application.port.input.AuthenticateUserUseCase;
 import com.infratrack.application.port.input.ManageAssetUseCase;
 import com.infratrack.application.port.input.MonitorAssetUseCase;
 import com.infratrack.application.port.output.*;
+import com.infratrack.application.service.ActivityLogService;
 import com.infratrack.application.service.AssetService;
 import com.infratrack.application.service.AuthenticationService;
 import com.infratrack.application.service.MonitoringService;
 import com.infratrack.infrastructure.adapter.output.*;
+import com.infratrack.infrastructure.persistence.SpringDataActivityRepository;
 import com.infratrack.infrastructure.persistence.SpringDataAssetRepository;
 import com.infratrack.infrastructure.persistence.SpringDataMetricSnapshotRepository;
 import com.infratrack.infrastructure.persistence.SpringDataUserRepository;
@@ -44,6 +47,25 @@ public class BeanConfiguration {
         return new AssetService(assetRepository, domainEventPublisher);
     }
 
+    // --- Activity log beans ---
+
+    @Bean
+    @Profile("dev")
+    public ActivityRepository inMemoryActivityRepository() {
+        return new InMemoryActivityRepository();
+    }
+
+    @Bean
+    @Profile({"demo", "prod"})
+    public ActivityRepository jpaActivityRepository(SpringDataActivityRepository springRepo) {
+        return new JpaActivityRepository(springRepo);
+    }
+
+    @Bean
+    public ActivityLogUseCase activityLogUseCase(ActivityRepository activityRepository) {
+        return new ActivityLogService(activityRepository);
+    }
+
     // --- Monitoring beans ---
 
     @Bean
@@ -63,8 +85,11 @@ public class BeanConfiguration {
     public MonitorAssetUseCase monitorAssetUseCase(
             AssetRepository assetRepository,
             MetricsCollector metricsCollector,
-            MetricSnapshotRepository metricSnapshotRepository) {
-        return new MonitoringService(assetRepository, metricsCollector, metricSnapshotRepository);
+            MetricSnapshotRepository metricSnapshotRepository,
+            ActivityRepository activityRepository,
+            DomainEventPublisher domainEventPublisher) {
+        return new MonitoringService(assetRepository, metricsCollector, metricSnapshotRepository,
+                activityRepository, domainEventPublisher);
     }
 
     @Bean
@@ -137,10 +162,12 @@ public class BeanConfiguration {
     @ConditionalOnProperty("infratrack.demo.generate-sample-data")
     public DemoDataInitializer demoDataInitializer(
             SpringDataAssetRepository storedAssets,
-            ManageAssetUseCase manageAssetUseCase,
+            AssetRepository assetRepository,
             MetricSnapshotRepository metricSnapshotRepository,
+            ActivityRepository activityRepository,
             @Value("${infratrack.demo.ssh-host}") String sshHost) {
-        return new DemoDataInitializer(storedAssets, manageAssetUseCase, metricSnapshotRepository, sshHost);
+        return new DemoDataInitializer(storedAssets, assetRepository, metricSnapshotRepository,
+                activityRepository, sshHost);
     }
 }
 

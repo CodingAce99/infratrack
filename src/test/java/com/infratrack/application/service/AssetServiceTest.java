@@ -2,13 +2,19 @@ package com.infratrack.application.service;
 
 import com.infratrack.application.port.output.AssetRepository;
 import com.infratrack.application.port.output.DomainEventPublisher;
+import com.infratrack.domain.event.AssetAddressChangedEvent;
 import com.infratrack.domain.event.AssetCreatedEvent;
+import com.infratrack.domain.event.AssetCredentialsChangedEvent;
+import com.infratrack.domain.event.AssetDeletedEvent;
+import com.infratrack.domain.event.AssetEvent;
+import com.infratrack.domain.event.AssetStatusChangedEvent;
 import com.infratrack.domain.model.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -47,6 +53,76 @@ class AssetServiceTest {
                 IpAddress.of("192.168.1.1"),
                 Credentials.of("admin", "s3cr3t")
         );
+    }
+
+    private <T extends AssetEvent> T publishedEvent(Class<T> type) {
+        ArgumentCaptor<Object> event = ArgumentCaptor.forClass(Object.class);
+        verify(publisher).publish(event.capture());
+        return assertInstanceOf(type, event.getValue());
+    }
+
+    // -------------------------------------------------------------------------
+    // Events
+    // -------------------------------------------------------------------------
+
+    @Nested
+    @DisplayName("events say what changed")
+    class EventTests {
+
+        private final Asset asset = sampleAsset();
+
+        @BeforeEach
+        void stored() {
+            when(assetRepository.findById(asset.getId())).thenReturn(Optional.of(asset));
+        }
+
+        @Test
+        @DisplayName("a status change carries the previous and the new status")
+        void statusChange() {
+            assetService.updateAssetStatus(asset.getId(), AssetStatus.MAINTENANCE);
+
+            var event = publishedEvent(AssetStatusChangedEvent.class);
+            assertEquals("Core Router", event.assetName());
+            assertEquals(AssetStatus.ACTIVE, event.previousStatus());
+            assertEquals(AssetStatus.MAINTENANCE, event.newStatus());
+        }
+
+        @Test
+        @DisplayName("an address change carries both addresses")
+        void addressChange() {
+            assetService.updateAssetIpAddress(asset.getId(), IpAddress.of("10.20.30.40"));
+
+            var event = publishedEvent(AssetAddressChangedEvent.class);
+            assertEquals(IpAddress.of("192.168.1.1"), event.previousAddress());
+            assertEquals(IpAddress.of("10.20.30.40"), event.newAddress());
+        }
+
+        @Test
+        @DisplayName("a credentials change is announced without the credentials")
+        void credentialsChange() {
+            assetService.updateAssetCredentials(asset.getId(), Credentials.of("newuser", "newpass1"));
+
+            var event = publishedEvent(AssetCredentialsChangedEvent.class);
+            assertFalse(event.toString().contains("newuser"));
+            assertFalse(event.toString().contains("newpass1"));
+        }
+
+        @Test
+        @DisplayName("a deletion keeps the name of the asset")
+        void deletion() {
+            assetService.deleteAsset(asset.getId());
+
+            assertEquals("Core Router", publishedEvent(AssetDeletedEvent.class).assetName());
+        }
+
+        @Test
+        @DisplayName("saving the same status or address announces nothing")
+        void noChange() {
+            assetService.updateAssetStatus(asset.getId(), asset.getStatus());
+            assetService.updateAssetIpAddress(asset.getId(), asset.getIpAddress());
+
+            verifyNoInteractions(publisher);
+        }
     }
 
     // -------------------------------------------------------------------------

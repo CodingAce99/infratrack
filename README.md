@@ -12,6 +12,8 @@ Infratrack bridges the gap between physical inventory and the logical state of a
 
 ![Detail panel with the CPU, memory and disk charts of one server](docs/images/detail.png)
 
+![Activity page: changes with their author, and interruptions with their recoveries](docs/images/activity.png)
+
 [Quick start](#quick-start) · [Five-minute demo](docs/DEMO.md) · [Architecture](docs/ARCHITECTURE.md) · [Limitations](#limitations) · [Changelog](CHANGELOG.md)
 
 ---
@@ -21,7 +23,7 @@ Infratrack bridges the gap between physical inventory and the logical state of a
 - **Hexagonal Architecture** — Domain layer with zero framework dependencies. Swappable adapters for REST, JPA, SSH, and in-memory storage.
 - **SSH Monitoring** — Proactive metric collection via SSHJ. A scheduler connects to assets over SSH, extracts CPU/memory/disk metrics, and persists historical data — all parallelized with Virtual Threads.
 - **Angular dashboard** — Built with Angular 19 and TypeScript. It puts the assets that need attention first, filters by condition, type and name, and opens each asset in a side panel with its charts and settings. Charts are plain SVG, without a chart library. nginx serves it and proxies the API, so there is no CORS configuration.
-- **Domain Events** — Asset changes publish plain Java records through an output port after they are persisted. They are the extension point for future reactions: there are no listeners yet.
+- **Domain Events** — Asset changes publish plain Java records through an output port after they are persisted. One listener turns them into the activity log, and the asset service does not know it exists.
 - **Security by construction** — SSH credentials encrypted with AES-256-GCM at rest. API responses structurally cannot contain passwords (`AssetResponse` has no password field — not hidden, *absent*).
 - **CI + Docker** — GitHub Actions runs the backend and frontend tests on every push and pull request to `main`. Multi-stage builds produce a JRE image and an nginx image. One command starts the whole system.
 - **Versioned schema** — Database changes managed by Flyway migrations. Each schema change is a numbered, immutable SQL file applied incrementally, recorded in `flyway_schema_history`.
@@ -72,12 +74,12 @@ flowchart TB
     subgraph App["⚙️ Application Layer"]
         InPorts["Input Ports<br/>ManageAssetUseCase<br/>MonitorAssetUseCase"]
         Services["Use Case Implementations<br/>AssetService<br/>MonitoringService"]
-        OutPorts["Output Ports<br/>AssetRepository<br/>MetricsCollector<br/>MetricSnapshotRepository<br/>DomainEventPublisher"]
+        OutPorts["Output Ports<br/>AssetRepository<br/>MetricsCollector<br/>MetricSnapshotRepository<br/>ActivityRepository<br/>DomainEventPublisher"]
     end
 
     subgraph Domain["💎 Domain — Pure Java, zero framework"]
         Model["Entities & Value Objects<br/>Asset · IpAddress · Credentials<br/>MetricSnapshot · AssetId"]
-        Events["Domain Events<br/>AssetCreated · AssetStatusChanged<br/>AssetDeleted"]
+        Events["Domain Events<br/>AssetEvent and its records"]
     end
 
     subgraph Output["📤 Output Adapters (infrastructure)"]
@@ -165,13 +167,19 @@ The monitoring scheduler collects metrics from all active assets in parallel usi
 
 ### Domain Events
 
-Asset lifecycle changes publish domain events through a port interface (`DomainEventPublisher`). The domain defines the events as plain Java records; an infrastructure adapter publishes them with Spring's `ApplicationEventPublisher`, synchronously and inside the application. No listener consumes them yet; adding one would not change the services.
+Asset changes and monitoring publish domain events through a port interface (`DomainEventPublisher`). The domain defines the events as plain Java records; an infrastructure adapter publishes them with Spring's `ApplicationEventPublisher`, synchronously and inside the application. `ActivityEventListener` consumes them and writes the activity log. Because delivery is synchronous, it runs in the thread of the request and knows which user made the change. If the log cannot be written, the change is kept and the failure goes to the application log.
 
 | Event | Trigger | Data |
 |-------|---------|------|
-| `AssetCreatedEvent` | Asset successfully persisted | AssetId, AssetType, timestamp |
-| `AssetStatusChangedEvent` | Status updated | AssetId, new AssetStatus, timestamp |
-| `AssetDeletedEvent` | Asset removed | AssetId, timestamp |
+| `AssetCreatedEvent` | Asset added | type, address |
+| `AssetStatusChangedEvent` | Status changed | previous and new status |
+| `AssetAddressChangedEvent` | Address changed | previous and new address |
+| `AssetCredentialsChangedEvent` | SSH credentials saved | nothing: the event never carries them |
+| `AssetDeletedEvent` | Asset removed | |
+| `AssetStoppedReportingEvent` | First failed collection of an active asset | |
+| `AssetResumedReportingEvent` | First reading after that | time without readings |
+
+All of them carry the asset ID, its name and a timestamp. They implement the sealed interface `AssetEvent`, so the compiler rejects a new event that the log does not handle.
 
 ### Frontend
 
@@ -277,6 +285,14 @@ All endpoints under `/api/v1/assets`:
 |--------|----------|-------------|
 | `GET` | `/{id}/metrics` | Latest snapshot (404 if none) |
 | `GET` | `/{id}/metrics/history` | Last N snapshots (default 20, `?limit=N`) |
+
+### Activity endpoint
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| `GET` | `/api/v1/activity` | What happened, newest first (default 100, `?limit=N` up to 200). `?assetId=` returns one asset, also after it is deleted |
+
+Available to any authenticated user. `actor` is `null` when monitoring found the event.
 
 ### Observability endpoints
 
@@ -409,10 +425,11 @@ What 1.0 does not do yet. The first five matter before exposing it outside a loc
 - **Containers run as root** and the demo opens the database and SSH ports.
 - Users cannot be managed from the API or the dashboard, and passwords cannot be changed.
 - The encryption key cannot be rotated.
-- Readings are never deleted, so the metrics table keeps growing.
+- Readings and activity are never deleted, so those tables keep growing.
+- The activity log is not an audit trail: it is written after the change and outside its transaction, so a failure in between loses the entry. It does not record logins.
 - Addresses are limited to 45 characters, and all hosts use the same SSH port and password login.
 - An SSH command that hangs after login has no time limit.
-- No alerts or notifications.
+- Interruptions appear in the activity log, but nothing sends alerts.
 
 ---
 
@@ -435,6 +452,7 @@ What 1.0 does not do yet. The first five matter before exposing it outside a loc
 | 8 — Observability | ✅ Done | Spring Actuator, Micrometer metrics, structured logging with MDC |
 | 9 — 1.0 Release Hardening | ✅ Done | Security fixes, demo data, coverage, documentation |
 | 10 — Dashboard redesign | ✅ Done (v1.1) | Fleet overview, filters, detail panel with charts, loading and error states, responsive layout |
+| 11 — Activity log | ✅ Done (v1.2) | Who changed what, interruptions and recoveries, for the fleet and per asset |
 | Research — Event Streaming | Future / Separate Project Candidate | Evaluate whether Kafka belongs in Infratrack or deserves a dedicated Kafka-first project |
 
 Infratrack 1.0 focuses on a complete infrastructure inventory and monitoring workflow. Event streaming is intentionally deferred until there is a concrete product need; Kafka may fit better as a dedicated Kafka-first project rather than an add-on to this roadmap.
@@ -454,7 +472,7 @@ infratrack/
 │   ├── domain/
 │   │   ├── model/             Asset family (Asset, AssetId, IpAddress, Credentials, MetricSnapshot)
 │   │   │                      + User family (User, UserId, Username, EncodedPassword, UserRole)
-│   │   ├── event/             AssetCreatedEvent, AssetStatusChangedEvent, AssetDeletedEvent
+│   │   ├── event/             AssetEvent (sealed) and its seven records
 │   │   └── exception/         Domain exceptions (InvalidUsernameException, …)
 │   │
 │   ├── application/

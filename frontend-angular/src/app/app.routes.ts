@@ -2,6 +2,7 @@ import { Routes } from '@angular/router';
 import { authGuard } from './core/auth.guard';
 import { LoginComponent } from './login/login.component';
 
+import { ActivityComponent } from './activity/activity.component';
 import { DashboardComponent } from './dashboard/dashboard.component';
 
 /**
@@ -20,6 +21,12 @@ export const routes: Routes = [
     component: DashboardComponent,
     canActivate: [authGuard],
     title: 'Infratrack Dashboard',
+  },
+  {
+    path: 'activity',
+    component: ActivityComponent,
+    canActivate: [authGuard],
+    title: 'Activity | Infratrack',
   },
   { path: '**', redirectTo: '' },
 ];

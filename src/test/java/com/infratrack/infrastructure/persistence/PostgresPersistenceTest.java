@@ -1,8 +1,12 @@
 package com.infratrack.infrastructure.persistence;
 
+import com.infratrack.application.port.output.ActivityRepository;
 import com.infratrack.application.port.output.AssetRepository;
 import com.infratrack.application.port.output.MetricSnapshotRepository;
+import com.infratrack.domain.model.ActivityEntry;
+import com.infratrack.domain.model.ActivityType;
 import com.infratrack.domain.model.Asset;
+import com.infratrack.domain.model.AssetId;
 import com.infratrack.domain.model.AssetType;
 import com.infratrack.domain.model.Credentials;
 import com.infratrack.domain.model.IpAddress;
@@ -21,7 +25,9 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.time.Duration;
 import java.time.Instant;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -42,6 +48,9 @@ class PostgresPersistenceTest {
 
     @Autowired
     private MetricSnapshotRepository metrics;
+
+    @Autowired
+    private ActivityRepository activity;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -92,6 +101,33 @@ class PostgresPersistenceTest {
 
         assertThat(assets.findById(asset.getId())).isEmpty();
         assertThat(metrics.findLatestByAssetId(asset.getId(), 10)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("keeps the activity of a deleted asset, newest first")
+    void keepsActivityOfDeletedAsset() {
+        Asset asset = asset("10.1.0.5");
+        assets.save(asset);
+        Instant start = Instant.parse("2026-01-01T00:00:00Z");
+        ActivityEntry stopped = new ActivityEntry(asset.getId(), "server", ActivityType.STOPPED_REPORTING,
+                null, null, null, null, start);
+        ActivityEntry resumed = new ActivityEntry(asset.getId(), "server", ActivityType.RESUMED_REPORTING,
+                null, null, Duration.ofSeconds(90), null, start.plusSeconds(90));
+        ActivityEntry deleted = new ActivityEntry(asset.getId(), "server", ActivityType.DELETED,
+                null, null, null, "admin", start.plusSeconds(120));
+        activity.save(resumed);
+        activity.save(deleted);
+        activity.save(stopped);
+        ActivityEntry ofAnotherAsset = new ActivityEntry(AssetId.generate(), "other", ActivityType.STOPPED_REPORTING,
+                null, null, null, null, start.plusSeconds(300));
+        activity.save(ofAnotherAsset);
+
+        assets.delete(asset.getId());
+
+        assertThat(activity.findLatestByAssetId(asset.getId(), 10)).containsExactly(deleted, resumed, stopped);
+        assertThat(activity.findLatest(2)).containsExactly(ofAnotherAsset, deleted);
+        assertThat(activity.findLast(asset.getId(),
+                Set.of(ActivityType.STOPPED_REPORTING, ActivityType.RESUMED_REPORTING))).contains(resumed);
     }
 
     @Test

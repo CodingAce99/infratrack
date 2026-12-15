@@ -118,7 +118,9 @@ public class SecurityConfig {
                 //    hasRole("ADMIN") checks for the authority ROLE_ADMIN — the filter
                 //    sets "ROLE_" + claims.role(), so "ADMIN" → "ROLE_ADMIN". Consistent.
                 //    Rules 3 and 4 are an intentional pair — do not reorder them.
-                // 5. Anything else requires authentication (future endpoints stay protected).
+                // 5. The activity log is read-only: any authenticated role may read it. An endpoint
+                //    that writes to it would need its own ADMIN rule.
+                // 6. Anything else requires authentication (future endpoints stay protected).
                 .authorizeHttpRequests(auth -> auth
                         // The container re-dispatches errors to /error without running the JWT
                         // filter again. Without this rule a valid caller would get 401 instead
@@ -130,6 +132,7 @@ public class SecurityConfig {
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/assets/**").hasAnyRole("ADMIN", "VIEWER")
                         .requestMatchers("/api/v1/assets/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/activity").hasAnyRole("ADMIN", "VIEWER")
                         .anyRequest().authenticated()
                 )
 

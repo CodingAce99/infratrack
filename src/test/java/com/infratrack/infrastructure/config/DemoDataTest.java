@@ -1,7 +1,10 @@
 package com.infratrack.infrastructure.config;
 
 import com.infratrack.application.port.input.ManageAssetUseCase;
+import com.infratrack.application.port.output.ActivityRepository;
 import com.infratrack.application.port.output.MetricSnapshotRepository;
+import com.infratrack.domain.model.ActivityEntry;
+import com.infratrack.domain.model.ActivityType;
 import com.infratrack.domain.model.Asset;
 import com.infratrack.domain.model.AssetStatus;
 import com.infratrack.infrastructure.adapter.input.MetricsScheduler;
@@ -37,6 +40,9 @@ class DemoDataTest {
     private MetricSnapshotRepository metrics;
 
     @Autowired
+    private ActivityRepository activity;
+
+    @Autowired
     private SpringDataUserRepository users;
 
     @Autowired
@@ -63,15 +69,29 @@ class DemoDataTest {
     }
 
     @Test
-    @DisplayName("fills the 20 readings shown by the dashboard, ending at the current time")
+    @DisplayName("fills the 20 readings shown by the dashboard, ending near the current time")
     void loadsRecentHistory() {
         for (Asset asset : assets.findAllAssets()) {
             var history = metrics.findLatestByAssetId(asset.getId(), 50);
 
             assertThat(history).hasSize(20)
                     .allSatisfy(m -> assertThat(String.valueOf(m.cpuUsage())).matches("\\d+\\.\\d"));
+            // Paused assets stop a few minutes earlier, when they were paused.
             assertThat(history.getFirst().collectedAt())
-                    .isBetween(Instant.now().minus(Duration.ofMinutes(3)), Instant.now());
+                    .isBetween(Instant.now().minus(Duration.ofMinutes(14)), Instant.now());
+        }
+    }
+
+    @Test
+    @DisplayName("loads an activity log that agrees with the state of the assets")
+    void loadsActivity() {
+        for (Asset asset : assets.findAllAssets()) {
+            var entries = activity.findLatestByAssetId(asset.getId(), 50);
+
+            assertThat(entries.getLast().type()).isEqualTo(ActivityType.CREATED);
+            assertThat(entries).extracting(ActivityEntry::occurredOn).allMatch(when -> when.isBefore(Instant.now()));
+            var statusChange = entries.stream().filter(e -> e.type() == ActivityType.STATUS_CHANGED).findFirst();
+            assertThat(statusChange.map(ActivityEntry::newValue).orElse("ACTIVE")).isEqualTo(asset.getStatus().name());
         }
     }
 

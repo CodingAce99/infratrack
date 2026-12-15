@@ -10,6 +10,7 @@ import { BehaviorSubject, of, Subject } from 'rxjs';
 import { ApiError } from './core/api-error';
 import { MetricService } from './core/metric.service';
 import { AuthService } from './core/auth.service';
+import { ACTIVITY_SERVICE_PROVIDER } from './testing/activity-service.mock';
 
 describe('app.routes', () => {
   async function setup(isAuthenticated = true) {
@@ -44,6 +45,7 @@ describe('app.routes', () => {
             updateCredentials: () => of({}),
           },
         },
+        ACTIVITY_SERVICE_PROVIDER,
         {
           provide: MetricService,
           useValue: { history$: () => of([]), error$: of() },
@@ -74,6 +76,17 @@ describe('app.routes', () => {
     expect(
       harness.fixture.debugElement.query(By.css('[data-testid="login-form"]')),
     ).not.toBeNull();
+  });
+
+  it('renders the activity page only with a session', async () => {
+    const { harness } = await setup(true);
+    await harness.navigateByUrl('/activity');
+    expect(harness.fixture.debugElement.query(By.css('app-activity'))).not.toBeNull();
+
+    TestBed.resetTestingModule();
+    const anonymous = await setup(false);
+    await anonymous.harness.navigateByUrl('/activity');
+    expect(anonymous.router.url).toBe('/login');
   });
 
   it('allows direct navigation to the public login route', async () => {

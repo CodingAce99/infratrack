@@ -36,15 +36,15 @@ com.infratrack/
 │   └── event/             → Domain events as plain Java records.
 │
 ├── application/           → Use cases and port interfaces. Framework-agnostic.
-│   ├── port/input/          ManageAssetUseCase, MonitorAssetUseCase, AuthenticateUserUseCase
-│   ├── port/output/         AssetRepository, DomainEventPublisher,
+│   ├── port/input/          ManageAssetUseCase, MonitorAssetUseCase, ActivityLogUseCase, AuthenticateUserUseCase
+│   ├── port/output/         AssetRepository, ActivityRepository, DomainEventPublisher,
 │   │                        MetricsCollector, MetricSnapshotRepository,
 │   │                        UserRepository, PasswordEncoder, TokenGenerator, TokenValidator (+ TokenClaims record)
-│   └── service/             AssetService, MonitoringService, AuthenticationService
+│   └── service/             AssetService, MonitoringService, ActivityLogService, AuthenticationService
 │
 └── infrastructure/        → Spring Boot, JPA, REST, SSH — all framework code lives here.
     ├── adapter/input/       AssetRestController, MetricsRestController, MetricsScheduler,
-    │                        AuthRestController
+    │                        AuthRestController, ActivityRestController, ActivityEventListener
     ├── adapter/input/dto/   Request/Response DTOs + mappers (HTTP ↔ Domain)
     ├── adapter/output/      JpaAssetRepository, InMemoryAssetRepository,
     │                        SpringEventPublisher, MockMetricsCollector,
@@ -82,13 +82,14 @@ Request DTOs (inbound) use Bean Validation. Response DTOs enforce security invar
 
 ## Domain Events
 
-Three domain events published by `AssetService` through the `DomainEventPublisher` port:
+Records that implement the sealed interface `AssetEvent` (asset ID, name, timestamp), published through the `DomainEventPublisher` port:
 
-| Event | Published after | Payload |
-|-------|----------------|---------|
-| `AssetCreatedEvent` | `createAsset()` | AssetId, AssetType, timestamp |
-| `AssetStatusChangedEvent` | `updateAssetStatus()` | AssetId, AssetStatus, timestamp |
-| `AssetDeletedEvent` | `deleteAsset()` | AssetId, timestamp |
+| Published by | Events |
+|--------------|--------|
+| `AssetService` | `AssetCreatedEvent`, `AssetStatusChangedEvent`, `AssetAddressChangedEvent`, `AssetCredentialsChangedEvent`, `AssetDeletedEvent` |
+| `MonitoringService` | `AssetStoppedReportingEvent` (once per interruption), `AssetResumedReportingEvent` |
+
+`ActivityEventListener` writes each one to the `activity` table, synchronously, with the authenticated user as actor (none for monitoring). `MonitoringService` reads the last entry of an asset to know whether an interruption is already open, so it survives a restart. A new event needs a case in `ActivityEntry.from`.
 
 Events are plain Java records — no Spring, no JPA. `SpringEventPublisher` implements the port using `ApplicationEventPublisher`.
 
@@ -125,8 +126,13 @@ DashboardComponent (assets$, filters, selection, messages; provides FleetReading
 ├── AssetCardComponent × N (type icon, status, MetricTile × 3 with Sparkline, ReadingPulse)
 ├── AssetPanelComponent (one instance per open asset)
 │   ├── Metrics tab → MetricChartComponent × 3 (shared activeIndex)
+│   ├── Activity tab → AssetActivityComponent → ActivityListComponent
 │   └── Settings tab, ADMIN only → EditAssetPanelComponent → ConfirmDialogComponent
 └── CreateAssetModalComponent
+
+ActivityComponent (/activity; polls ActivityService every 15 s)
+├── HeaderComponent
+└── ActivityListComponent (grouped by day)
 ```
 
 ### Data fetching
@@ -171,7 +177,7 @@ Multi-stage `Dockerfile` at project root: Stage 1 builds with JDK Alpine, Stage 
 | At rest (DB) | AES-256-GCM via JPA `AttributeConverter` |
 | User passwords | BCrypt one-way hash via the `PasswordEncoder` port — never reversible, never AES-encrypted |
 | Authentication | Stateless JWT (HS256), issued at login, 1h expiry, no server-side session |
-| Authorization | URL-based role rules in the SecurityFilterChain: reads (`GET /api/v1/assets/**`) allowed to any authenticated role, writes (POST/PUT/DELETE) require ADMIN, login is public |
+| Authorization | URL-based role rules in the SecurityFilterChain: reads (`GET /api/v1/assets/**`, `GET /api/v1/activity`) allowed to any authenticated role, writes (POST/PUT/DELETE) require ADMIN, login is public |
 | In transit | Plain HTTP; TLS needs a reverse proxy in front. SSH host keys are not verified yet |
 | In responses | `AssetResponse` structurally excludes credentials |
 | In logs | Every type that carries a password, hash or token masks it in `toString()` (`SecretMaskingTest`) |

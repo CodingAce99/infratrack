@@ -1,6 +1,7 @@
 package com.infratrack.infrastructure.adapter.input;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.infratrack.application.port.input.ActivityLogUseCase;
 import com.infratrack.application.port.input.AuthenticateUserUseCase;
 import com.infratrack.application.port.input.AuthenticationResult;
 import com.infratrack.application.port.input.ManageAssetUseCase;
@@ -35,7 +36,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @DisplayName("Security Authorization")
-@WebMvcTest({AssetRestController.class, MetricsRestController.class, AuthRestController.class})
+@WebMvcTest({AssetRestController.class, MetricsRestController.class, AuthRestController.class,
+        ActivityRestController.class})
 @Import(SecurityConfig.class)
 @ActiveProfiles("demo")
 class SecurityAuthorizationTest {
@@ -62,6 +64,9 @@ class SecurityAuthorizationTest {
 
     @MockitoBean
     private AuthenticateUserUseCase authenticateUserUseCase;
+
+    @MockitoBean
+    private ActivityLogUseCase activityLogUseCase;
 
     // Builds an Asset mock that satisfies AssetResponse.from():
     // getId(), getName(), getType(), getIpAddress().getValue(),
@@ -186,6 +191,14 @@ class SecurityAuthorizationTest {
         }
 
         @Test
+        @DisplayName("GET /activity with VIEWER token → 200")
+        void get_activity_viewer_200() throws Exception {
+            mockMvc.perform(get("/api/v1/activity")
+                            .header("Authorization", BEARER))
+                    .andExpect(status().isOk());
+        }
+
+        @Test
         @DisplayName("T-16: POST /assets with VIEWER token → 403 + {\"error\":\"...\"}")
         void post_assets_viewer_403() throws Exception {
             mockMvc.perform(post("/api/v1/assets")
@@ -261,6 +274,14 @@ class SecurityAuthorizationTest {
             when(manageAssetUseCase.findAllAssets()).thenReturn(List.of());
 
             mockMvc.perform(get("/api/v1/assets")
+                            .header("Authorization", BEARER))
+                    .andExpect(status().isOk());
+        }
+
+        @Test
+        @DisplayName("GET /activity with ADMIN token → 200")
+        void get_activity_admin_200() throws Exception {
+            mockMvc.perform(get("/api/v1/activity")
                             .header("Authorization", BEARER))
                     .andExpect(status().isOk());
         }

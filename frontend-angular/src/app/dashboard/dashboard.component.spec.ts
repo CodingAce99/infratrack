@@ -1,6 +1,6 @@
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { Router } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { BehaviorSubject, of, Subject } from 'rxjs';
 
 import { canManageAssets, DashboardComponent } from './dashboard.component';
@@ -10,6 +10,7 @@ import { ApiError } from '../core/api-error';
 import { AuthUser } from '../core/models';
 import { Asset, AssetServiceMock } from '../testing/asset-service.mock';
 import { MetricService } from '../core/metric.service';
+import { ACTIVITY_SERVICE_PROVIDER } from '../testing/activity-service.mock';
 import { MetricServiceMock } from '../testing/metric-service.mock';
 
 describe('DashboardComponent', () => {
@@ -37,9 +38,6 @@ describe('DashboardComponent', () => {
     authService = {
       logout: jasmine.createSpy('logout'),
     };
-    router = {
-      navigateByUrl: jasmine.createSpy('navigateByUrl'),
-    };
 
     await TestBed.configureTestingModule({
       imports: [DashboardComponent],
@@ -53,10 +51,12 @@ describe('DashboardComponent', () => {
             logout: authService.logout,
           },
         },
-        { provide: Router, useValue: router },
+        provideRouter([]),
+        ACTIVITY_SERVICE_PROVIDER,
       ],
     }).compileComponents();
 
+    router = { navigateByUrl: spyOn(TestBed.inject(Router), 'navigateByUrl') };
     assetService = TestBed.inject(AssetService) as unknown as AssetServiceMock;
     metricService = TestBed.inject(MetricService) as unknown as MetricServiceMock;
 
