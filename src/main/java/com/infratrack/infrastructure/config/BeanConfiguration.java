@@ -22,6 +22,8 @@ import com.infratrack.infrastructure.adapter.output.BCryptPasswordEncoderAdapter
 import com.infratrack.infrastructure.adapter.output.JpaUserRepository;
 import io.micrometer.core.instrument.MeterRegistry;
 
+import java.time.Duration;
+
 @Configuration
 public class BeanConfiguration {
 
@@ -75,8 +77,9 @@ public class BeanConfiguration {
     @Profile({"demo", "prod"})
     public MetricsCollector sshMetricsCollector(
             @Value("${infratrack.ssh.port:22}") int sshPort,
+            @Value("${infratrack.ssh.connection.timeout-seconds}") int timeoutSeconds,
             MeterRegistry meterRegistry) {
-        return new SshMetricsCollector(sshPort, meterRegistry);
+        return new SshMetricsCollector(sshPort, Duration.ofSeconds(timeoutSeconds), meterRegistry);
     }
 
     // --- User beans ---
