@@ -46,6 +46,7 @@ services:
       INFRATRACK_ENCRYPTION_KEY: ${INFRATRACK_ENCRYPTION_KEY:-yt1+CDm1+7KdsybbxWrFcunLl8hnMTROPrEdi2daEuc=}
       INFRATRACK_JWT_SECRET: ${INFRATRACK_JWT_SECRET:-demo-secret-key-not-for-production-use}
       INFRATRACK_SSH_PORT: 22
+      INFRATRACK_DEMO_SSH_HOST: ssh-target-1
     depends_on:
       postgres:
         condition: service_healthy

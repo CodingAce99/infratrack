@@ -12,6 +12,7 @@ import com.infratrack.infrastructure.persistence.SpringDataAssetRepository;
 import com.infratrack.infrastructure.persistence.SpringDataMetricSnapshotRepository;
 import com.infratrack.infrastructure.persistence.SpringDataUserRepository;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
@@ -113,6 +114,30 @@ public class BeanConfiguration {
             PasswordEncoder passwordEncoder,
             TokenGenerator tokenGenerator) {
         return new AuthenticationService(userRepository, passwordEncoder, tokenGenerator);
+    }
+
+    // --- Initial data ---
+
+    @Bean
+    @Profile("prod")
+    public AdminBootstrap adminBootstrap(
+            SpringDataUserRepository storedUsers,
+            UserRepository userRepository,
+            PasswordEncoder passwordEncoder,
+            @Value("${infratrack.admin.username}") String username,
+            @Value("${infratrack.admin.password}") String password) {
+        return new AdminBootstrap(storedUsers, userRepository, passwordEncoder, username, password);
+    }
+
+    @Bean
+    @Profile("demo")
+    @ConditionalOnProperty("infratrack.demo.generate-sample-data")
+    public DemoDataInitializer demoDataInitializer(
+            SpringDataAssetRepository storedAssets,
+            ManageAssetUseCase manageAssetUseCase,
+            MetricSnapshotRepository metricSnapshotRepository,
+            @Value("${infratrack.demo.ssh-host}") String sshHost) {
+        return new DemoDataInitializer(storedAssets, manageAssetUseCase, metricSnapshotRepository, sshHost);
     }
 }
 
