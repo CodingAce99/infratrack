@@ -5,9 +5,10 @@
 # USO: mvn spring-boot:run -Dspring-boot.run.profiles=dev
 #
 # CARACTERÍSTICAS:
-# - H2 en memoria (no requiere Docker)
+# - Datos en memoria (no requiere Docker)
 # - Mock SSH (sin conexiones reales)
-# - Cifrado deshabilitado (para facilitar debugging)
+# - Sin autenticación
+# - Swagger UI en http://localhost:8080/swagger-ui.html
 # - Logs verbosos
 #
 # ═══════════════════════════════════════════════════════════════════
@@ -29,20 +30,17 @@ spring:
       ddl-auto: validate
     show-sql: true
 
-# Deshabilitamos cifrado en dev para facilitar debugging
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
 infratrack:
   encryption:
     # Public key, only so dev starts without configuration. Never use it in prod.
     key: ${INFRATRACK_ENCRYPTION_KEY:yt1+CDm1+7KdsybbxWrFcunLl8hnMTROPrEdi2daEuc=}
-  security:
-    encryption:
-      enabled: false
-  
-  # SSH en modo Mock
-  ssh:
-    mock:
-      enabled: true
-  
+
   # Monitorización más frecuente en dev
   monitoring:
     interval-seconds: 30

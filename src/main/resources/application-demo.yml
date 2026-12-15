@@ -1,14 +1,15 @@
 # ═══════════════════════════════════════════════════════════════════
-# PERFIL: DEMO (Para mostrar a recruiters)
+# PERFIL: DEMO
 # ═══════════════════════════════════════════════════════════════════
 #
 # USO: docker-compose up (usa este perfil por defecto)
 #
 # CARACTERÍSTICAS:
 # - PostgreSQL real en Docker
-# - Mock SSH con datos simulados realistas
+# - SSH real contra el contenedor ssh-target-1
 # - Cifrado habilitado
-# - Datos de prueba autogenerados
+# - Usuarios, activos y métricas de ejemplo
+# - Swagger UI en http://localhost:8080/swagger-ui.html
 #
 # ═══════════════════════════════════════════════════════════════════
 
@@ -28,25 +29,23 @@ spring:
   flyway:
     locations: classpath:db/migration,classpath:db/demo
 
-# Cifrado habilitado con clave por defecto (cambiar en prod)
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
+# Claves públicas por defecto: solo para demo
 infratrack:
   encryption:
     # Esta clave es solo para demo, en producción debe ser segura y no estar hardcodeada
     key: ${INFRATRACK_ENCRYPTION_KEY:yt1+CDm1+7KdsybbxWrFcunLl8hnMTROPrEdi2daEuc=}
-  security:
-    encryption:
-      enabled: true
-  
-  # SSH en modo Mock pero con datos realistas
+
   ssh:
-    mock:
-      enabled: true
-      simulate-metrics: true
     port: ${INFRATRACK_SSH_PORT:2222}
   
   # Auto-generar datos de demo al iniciar
   demo:
-    enabled: true
     generate-sample-data: true
     # SSH container of docker-compose: "localhost" from the host, its service name inside Docker
     ssh-host: ${INFRATRACK_DEMO_SSH_HOST:localhost}

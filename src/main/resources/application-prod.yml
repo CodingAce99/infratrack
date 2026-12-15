@@ -35,42 +35,24 @@ spring:
       ddl-auto: validate  # NUNCA auto-crear en prod
     show-sql: false  # Sin logs de SQL en prod
 
-# Cifrado OBLIGATORIO en producción
 infratrack:
-  security:
-    encryption:
-      enabled: true
-      # La clave DEBE venir de variable de entorno
-      key: ${INFRATRACK_ENCRYPTION_KEY}  # Sin default, falla si no existe
-  
-  # SSH real
-  ssh:
-    mock:
-      enabled: false
-  
+  # Obligatoria: sin valor por defecto, la aplicación no arranca si falta
+  encryption:
+    key: ${INFRATRACK_ENCRYPTION_KEY}
+
   # Primer administrador: solo se crea si no existe ningún usuario
   admin:
     username: ${INFRATRACK_ADMIN_USERNAME:admin}
     password: ${INFRATRACK_ADMIN_PASSWORD:}
-
-  # Demo mode deshabilitado
-  demo:
-    enabled: false
 
   # JWT con clave segura desde variable de entorno
   jwt:
     secret: ${INFRATRACK_JWT_SECRET}
     expiration-ms: 3600000
 
-# Logs minimalistas en producción
+# Logs por consola: los recoge Docker o el sistema que ejecute la aplicación
 logging:
   level:
     root: WARN
     com.infratrack: INFO
     org.springframework.web: WARN
-  
-  # Log a archivo en producción
-  file:
-    name: /var/log/infratrack/application.log
-    max-size: 10MB
-    max-history: 30
