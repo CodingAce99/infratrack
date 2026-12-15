@@ -101,6 +101,24 @@ describe('CreateAssetModalComponent', () => {
     expect(submit.disabled).toBe(true);
   });
 
+  it('explains an invalid address, and only after the user has typed one', () => {
+    const fixture = setup(true);
+    const error = () => fixture.debugElement.query(By.css('[data-testid="form-ip-error"]'));
+    expect(error()).toBeNull();
+
+    const input = fixture.debugElement.query(By.css('[data-testid="form-ip"]'))
+      .nativeElement as HTMLInputElement;
+    input.value = '999.999.999.999';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(error().nativeElement.textContent).toContain('IPv4 address or a hostname');
+
+    input.value = 'db.internal.example.com';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(error()).toBeNull();
+  });
+
   it('enables the submit button once all fields are valid', () => {
     const fixture = setup(true);
     fillValidForm(fixture);

@@ -71,6 +71,21 @@ describe('EditAssetPanelComponent', () => {
     expect(updated).toBe(1);
   });
 
+  it('explains why an invalid address is not saved', () => {
+    const fixture = setup();
+    const input = fixture.debugElement.query(By.css('[data-testid="ip-input"]'))
+      .nativeElement as HTMLInputElement;
+    input.value = '999.999.999.999';
+    input.dispatchEvent(new Event('input'));
+    fixture.debugElement.query(By.css('[data-testid="ip-save"]')).nativeElement.click();
+    fixture.detectChanges();
+
+    expect(
+      fixture.debugElement.query(By.css('[data-testid="ip-error"]')).nativeElement.textContent,
+    ).toContain('IPv4 address or a hostname');
+    expect(assetService.updateIp).not.toHaveBeenCalled();
+  });
+
   it('saves IP via AssetService.updateIp and emits updated', () => {
     const fixture = setup();
     let updated = 0;

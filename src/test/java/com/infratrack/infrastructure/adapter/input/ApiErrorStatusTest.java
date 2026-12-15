@@ -58,6 +58,26 @@ class ApiErrorStatusTest {
     }
 
     @Test
+    @DisplayName("addresses that cannot be stored or used return 400 on create and update")
+    void invalidAddressIs400() {
+        for (String address : new String[]{"999.999.999.999", "a".repeat(41) + ".test", "a" + ".a".repeat(20_000)}) {
+            assertError(asAdmin(HttpMethod.POST, ASSETS, "{\"name\":\"n\",\"type\":\"SERVER\",\"ipAddress\":\""
+                    + address + "\",\"username\":\"u\",\"password\":\"p\"}"), HttpStatus.BAD_REQUEST);
+            assertError(asAdmin(HttpMethod.PUT, ASSETS + "/11111111-1111-1111-1111-111111111111/ip",
+                    "{\"ipAddress\":\"" + address + "\"}"), HttpStatus.BAD_REQUEST);
+        }
+    }
+
+    @Test
+    @DisplayName("hostnames with dots are accepted")
+    void dottedHostnameIsAccepted() {
+        var response = asAdmin(HttpMethod.POST, ASSETS, "{\"name\":\"n\",\"type\":\"SERVER\",\"ipAddress\":"
+                + "\"db.internal.example.com\",\"username\":\"u\",\"password\":\"p\"}");
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+    }
+
+    @Test
     @DisplayName("malformed JSON returns 400 without echoing the payload")
     void malformedJsonIs400() {
         var response = asAdmin(HttpMethod.POST, ASSETS, "{\"password\": s3cr3t");

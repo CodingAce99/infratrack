@@ -13,8 +13,7 @@ import { AssetService } from '../core/asset.service';
 import { ApiError } from '../core/api-error';
 import { ASSET_STATUSES, Asset, AssetStatus } from '../core/models';
 import { ConfirmDialogComponent } from '../shared/confirm-dialog.component';
-
-const IP_HOST_PATTERN = /^([0-9]{1,3}(\.[0-9]{1,3}){3}|[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)$/;
+import { HOST_ERROR, hostValidators } from './host-pattern';
 
 /**
  * Inline edit panel for a single asset. The panel owns three INDEPENDENT
@@ -216,7 +215,7 @@ export class EditAssetPanelComponent implements OnInit {
       validators: [Validators.required],
     }) as FormControl<AssetStatus>;
     this.ipControl = this.fb.nonNullable.control(asset.ipAddress, {
-      validators: [Validators.required, Validators.pattern(IP_HOST_PATTERN)],
+      validators: hostValidators,
     }) as FormControl<string>;
     this.usernameControl = this.fb.nonNullable.control(asset.username, {
       validators: [Validators.required],
@@ -248,6 +247,7 @@ export class EditAssetPanelComponent implements OnInit {
 
   saveIp(): void {
     if (this.ipControl.invalid) {
+      this.ipError = HOST_ERROR;
       return;
     }
     this.ipError = null;
