@@ -18,13 +18,13 @@ Start it at least two minutes early so `web-server-01` already has a real readin
 
 **1. Log in as `admin`** at <http://localhost:3000> (30 s). Four assets appear: one active, two in maintenance and one inactive.
 
-**2. Real monitoring** (1 min). `web-server-01` is an SSH container in the same stack. Its footer shows the age of the last reading, which is renewed every minute. The other three contain sample readings and are paused: only active assets are contacted.
+**2. Real monitoring** (1 min). `web-server-01` is an SSH container in the same stack. The strip on its card has one mark per minute: a short amber mark is a minute without a reading. Click the card to open its charts, and move the pointer over one to read the same minute in all three. The other assets contain sample readings and are paused: only active assets are contacted.
 
-**3. A host that does not answer** (1 min). Add an asset: name `backup-server-01`, address `192.0.2.20`, any user and password. The card shows `—` and a warning, not a healthy 0%. "Active" is what the user configured; the warning says what the host does.
+**3. A host that does not answer** (1 min). Add an asset: name `backup-server-01`, address `192.0.2.20`, any user and password. The summary counts it under **Needs attention**, and its card goes first with `—` and a warning, not a healthy 0%. "Active" is what the user configured; the warning says what the host does.
 
 **4. Validation** (30 s). In the same form, try `999.999.999.999`: the form explains the problem. The API applies the same rule.
 
-**5. Roles** (1 min). Log out and enter as `viewer`: the edit and add buttons are gone. Hiding buttons is not security, so check that the API refuses too:
+**5. Roles** (1 min). Log out and enter as `viewer`: the edit and add buttons and the Settings tab are gone. Hiding buttons is not security, so check that the API refuses too:
 
 ```bash
 TOKEN=$(curl -s -X POST http://localhost:8080/api/v1/auth/login \

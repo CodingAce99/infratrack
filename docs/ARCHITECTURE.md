@@ -48,6 +48,12 @@ sequenceDiagram
 
 An unknown user and a wrong password give the same error.
 
+## Dashboard
+
+`DashboardComponent` owns the asset list, the filters and which asset is open. `FleetReadings` polls the metrics of each asset in its own stream and shares them, so the summary, the cards and the panel never ask the API twice. Cards, charts and the summary only receive data. The rules that decide what needs attention (`asset-health.ts`) and the chart calculations (`metric-chart-scale.ts`) are plain functions, tested without Angular.
+
+Colour is reserved for data: blue for a normal metric and for what is selected, amber above 60%, red above 80%. Status dots also differ in shape, so nothing depends on colour alone.
+
 ## Monitoring
 
 `MetricsScheduler` runs every 60 seconds. `MonitoringService` starts one virtual thread per active asset, so a slow or broken host does not delay the others. `SshMetricsCollector` runs `top`, `free` and `df`, and the result is stored as a `MetricSnapshot`.
@@ -64,4 +70,4 @@ An unknown user and a wrong password give the same error.
 | SSH instead of an agent | Nothing to install on the monitored hosts | The application holds credentials |
 | Flyway with `ddl-auto: validate` | Every schema change is versioned and reviewed | One migration per change |
 | Polling every 60 seconds | Readings change once a minute | Not suitable for real-time alerts |
-| Own SVG charts | Three small lines do not justify a library | No zoom or per-point detail |
+| Own SVG charts | Three lines per asset do not justify a library | Axes and pointer handling are our code to maintain; no zoom |

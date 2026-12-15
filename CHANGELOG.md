@@ -2,6 +2,29 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] - 2026-12-15
+
+New dashboard. The API and the database do not change.
+
+### Added
+
+- Summary of the fleet that also works as a filter, with the assets that need attention first.
+- Search by name or address, and filter by type.
+- Detail panel with the charts of the last hour: time axis, and the value of any minute in the three metrics at once, with the mouse or the arrow keys.
+- A strip on each card with one mark per minute of the last 30: it shows when readings did not arrive.
+- An active asset with a metric above 80% counts as needing attention.
+- Loading and connection error states. Layout for tablets and phones.
+
+### Changed
+
+- Each asset is edited in the panel instead of inside its card.
+- The dashboard requests the last 60 readings of each asset instead of 20.
+
+### Fixed
+
+- A rejected request, such as a duplicate address, showed the server as disconnected.
+- "No assets yet" appeared for a moment while the list was loading.
+
 ## [1.0.0] - 2026-12-15
 
 First stable release.
@@ -30,4 +53,5 @@ First stable release.
 - `INFRATRACK_ENCRYPTION_KEY` must decode to exactly 32 bytes.
 - A `prod` database created before this version keeps the demo users. Delete them.
 
+[1.1.0]: https://github.com/CodingAce99/infratrack/releases/tag/v1.1.0
 [1.0.0]: https://github.com/CodingAce99/infratrack/releases/tag/v1.0.0

@@ -8,7 +8,9 @@ Infratrack bridges the gap between physical inventory and the logical state of a
 
 > **Why this project?** Managing IT assets typically means scattered spreadsheets, stale CMDBs, and credentials stored in plaintext. Infratrack solves this with a clean REST API backed by encrypted storage and proactive SSH monitoring.
 
-![Infratrack dashboard with five assets: one reporting, three paused and one that does not answer](docs/images/dashboard.png)
+![Fleet overview with five assets: one that does not answer, one healthy and three paused](docs/images/dashboard.png)
+
+![Detail panel with the CPU, memory and disk charts of one server](docs/images/detail.png)
 
 [Quick start](#quick-start) · [Five-minute demo](docs/DEMO.md) · [Architecture](docs/ARCHITECTURE.md) · [Limitations](#limitations) · [Changelog](CHANGELOG.md)
 
@@ -18,7 +20,7 @@ Infratrack bridges the gap between physical inventory and the logical state of a
 
 - **Hexagonal Architecture** — Domain layer with zero framework dependencies. Swappable adapters for REST, JPA, SSH, and in-memory storage.
 - **SSH Monitoring** — Proactive metric collection via SSHJ. A scheduler connects to assets over SSH, extracts CPU/memory/disk metrics, and persists historical data — all parallelized with Virtual Threads.
-- **Angular Dashboard with full CRUD** — Real-time monitoring UI built with Angular 19 and TypeScript. Create, edit, and delete assets directly from the dashboard via modal and inline edit panels. Auto-refreshing metrics with RxJS polling, sparkline charts via a custom SVG component (no chart library), and a dark ops-themed interface. Served as static assets through nginx with reverse proxy to the backend — zero CORS configuration needed.
+- **Angular dashboard** — Built with Angular 19 and TypeScript. It puts the assets that need attention first, filters by condition, type and name, and opens each asset in a side panel with its charts and settings. Charts are plain SVG, without a chart library. nginx serves it and proxies the API, so there is no CORS configuration.
 - **Domain Events** — Asset changes publish plain Java records through an output port after they are persisted. They are the extension point for future reactions: there are no listeners yet.
 - **Security by construction** — SSH credentials encrypted with AES-256-GCM at rest. API responses structurally cannot contain passwords (`AssetResponse` has no password field — not hidden, *absent*).
 - **CI + Docker** — GitHub Actions runs the backend and frontend tests on every push and pull request to `main`. Multi-stage builds produce a JRE image and an nginx image. One command starts the whole system.
@@ -173,9 +175,9 @@ Asset lifecycle changes publish domain events through a port interface (`DomainE
 
 ### Frontend
 
-The Angular dashboard (`frontend-angular/`) is an Angular 19 single-page application served by nginx. It connects to the backend API through nginx reverse proxy — both frontend and API are same-origin from the browser's perspective, eliminating CORS entirely. RxJS drives data fetching with automatic 60-second polling; each `AssetCard` component owns its own metrics subscription, following the single-responsibility principle.
+The Angular dashboard (`frontend-angular/`) is an Angular 19 single-page application served by nginx. It connects to the backend API through nginx reverse proxy — both frontend and API are same-origin from the browser's perspective, eliminating CORS entirely. `FleetReadings` polls the metrics of each asset every 60 seconds in its own RxJS stream, so a slow asset does not delay the others, and shares them with the summary, the cards and the detail panel.
 
-The dashboard supports full asset management from the UI: a "+ Add Asset" modal for creation, an inline edit panel on each card for status, IP and credential updates (one Save button per section, mapped 1:1 to its REST endpoint), and a confirmation dialog for deletion. Mutations revalidate the shared asset-list stream after each successful operation — no manual state management, no prop drilling.
+Administrators create assets in a dialog and change the status, address and SSH credentials in the **Settings** tab of the panel, where each section maps to one API endpoint. Deleting asks for confirmation. Viewers see the same data without those controls.
 
 ---
 
@@ -353,7 +355,7 @@ The encryption converter is transparent to the domain — it operates at the JPA
 
 ## Testing
 
-**Backend coverage in v1.0.0: 91.7% of lines and 84.8% of branches**, measured with JaCoCo. CI also runs the Angular specs and the production build.
+**Backend coverage, measured in v1.0.0: 91.7% of lines and 84.8% of branches**, measured with JaCoCo. CI also runs the Angular specs and the production build.
 
 | Layer | Strategy | Spring context |
 |-------|----------|----------------|
@@ -432,7 +434,7 @@ What 1.0 does not do yet. The first five matter before exposing it outside a loc
 | 7.5 — Protected routes + 401/403 UX | ✅ Done | Browser auth flow, route protection, unauthorized/forbidden states |
 | 8 — Observability | ✅ Done | Spring Actuator, Micrometer metrics, structured logging with MDC |
 | 9 — 1.0 Release Hardening | ✅ Done | Security fixes, demo data, coverage, documentation |
-| 10 — Frontend Polish | v1.1 | Loading skeletons, responsive improvements, animations, dark/light mode |
+| 10 — Dashboard redesign | ✅ Done (v1.1) | Fleet overview, filters, detail panel with charts, loading and error states, responsive layout |
 | Research — Event Streaming | Future / Separate Project Candidate | Evaluate whether Kafka belongs in Infratrack or deserves a dedicated Kafka-first project |
 
 Infratrack 1.0 focuses on a complete infrastructure inventory and monitoring workflow. Event streaming is intentionally deferred until there is a concrete product need; Kafka may fit better as a dedicated Kafka-first project rather than an add-on to this roadmap.

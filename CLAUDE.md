@@ -112,25 +112,21 @@ Angular 19 SPA in `frontend-angular/`. TypeScript, standalone components (OnPush
 
 - Standalone components, no NgModules; `OnPush` change detection throughout
 - `AssetService` / `MetricService` (RxJS BehaviorSubjects/timers) are the shared state root — no global store
-- `DashboardComponent` is the composition root: owns `editingAssetId` (single-edit invariant), 60s interaction-safe refresh (suppressed while a modal/panel is open), connection flag from latest API check
-- Each `AssetCard` owns its own `MetricService.history$(id)` subscription (per-asset polling isolation)
+- `DashboardComponent` is the composition root: owns filters, `selection` (open asset + tab), the 60s list refresh (suppressed while a form is open) and the connection flag
+- `FleetReadings` (provided by the dashboard) keeps one `MetricService.history$(id)` subscription per asset and shares the result; cards and panel are presentational
 - Production build → static assets served by nginx (no Node.js server in production)
 
 ### Component tree
 
 ```
-DashboardComponent (composition root: assets$, 60s refresh, editingAssetId, connection, modal state)
-├── HeaderComponent (assetCount, isConnected, canManage, addAsset output)
-│   └── CreateAssetModalComponent (ReactiveForms 5-field form → AssetService.createAsset)
-└── AssetCardComponent × N (owns MetricService.history$ subscription, isEditing input)
-    ├── StatusBadgeComponent (ACTIVE/MAINTENANCE/INACTIVE pill)
-    ├── MetricGaugeComponent × 3 (CPU, Memory, Disk; threshold color)
-    │   └── SparklineComponent (custom SVG path, no chart library)
-    └── EditAssetPanelComponent (three independent ReactiveForms sections)
-        ├── Status section → PUT /{id}/status
-        ├── IP section → PUT /{id}/ip
-        ├── Credentials section → PUT /{id}/credentials
-        └── ConfirmDialogComponent (reusable: message, confirm, cancel) → DELETE /{id}
+DashboardComponent (assets$, filters, selection, messages; provides FleetReadings)
+├── HeaderComponent (brand, connection, session)
+├── FleetSummaryComponent (counts by health, also the filter)
+├── AssetCardComponent × N (type icon, status, MetricTile × 3 with Sparkline, ReadingPulse)
+├── AssetPanelComponent (one instance per open asset)
+│   ├── Metrics tab → MetricChartComponent × 3 (shared activeIndex)
+│   └── Settings tab, ADMIN only → EditAssetPanelComponent → ConfirmDialogComponent
+└── CreateAssetModalComponent
 ```
 
 ### Data fetching
@@ -152,13 +148,13 @@ DashboardComponent (composition root: assets$, 60s refresh, editingAssetId, conn
 - `npm test` in `frontend-angular/` (Karma + Jasmine + ChromeHeadless)
 - `frontend-angular/karma.conf.js` adds a `ChromeHeadlessNoSandbox` launcher for CI (GitHub Actions runners need `--no-sandbox`)
 
-### Design system — Style C (Hybrid Ops/Modern)
+### Design system
 
-- Dark theme: `#0c0f14` (background), `#111621` (cards)
-- Sans-serif base + monospace for technical data (hostnames, IPs, metrics)
-- Border-left 3px encodes asset status: green (active), amber (maintenance), gray (inactive)
-- Metric colors by threshold: green (0-60%), amber (60-80%), red (80-100%)
-- Sparklines with smooth curves, area fill gradient, dot on last point
+- Tokens in `src/styles.css`. Cards (`#0c0f14`) are darker than the page (`#141922`)
+- IBM Plex Sans for text, IBM Plex Mono for figures and addresses; self-hosted in `public/fonts/`
+- Colour only on data and state: blue (0-60%, and selection), amber (60-80%), red (80-100%), green dot for active
+- Signature: the reading strip, one mark per minute (`ReadingPulseComponent`)
+- Sparklines use a fixed 0-100% scale so cards are comparable; panel charts start at zero, adapt their top and label it
 
 ## CI/CD
 
@@ -416,9 +412,8 @@ FRONTEND
 • State root: AssetService/MetricService (RxJS BehaviorSubjects/timers). No global store.
   DashboardComponent owns editingAssetId (single-edit invariant) and a 60s interaction-safe
   refresh suppressed while a modal/panel is open.
-• Per-asset metrics: each AssetCard owns its MetricService.history$(id) subscription in ngOnInit
-  (per-asset polling isolation). Signal required inputs are NOT readable in field initializers/
-  constructor (NG0950) — build FormControls/subscriptions in ngOnInit.
+• Per-asset metrics: FleetReadings keeps one MetricService.history$(id) subscription per asset and
+  stops it when the asset disappears or the dashboard is destroyed.
 • Relative /api URLs work in dev (proxy.conf.json) and Docker (nginx). No API_BASE_URL needed.
 • Save-per-section, not Save-all: backend exposes three separate endpoints for status, IP and
   credentials. Each section in EditAssetPanel has its own Save button mapped 1:1. Do NOT attempt
