@@ -214,6 +214,7 @@ export class AssetCardComponent implements OnInit, OnDestroy {
 
   /** Oldest first; `null` until the first response arrives. */
   private readonly readings = signal<MetricSnapshot[] | null>(null);
+  private readonly pollFailed = signal(false);
   private readonly checkedAt = signal(Date.now());
   private readonly latest = computed(() => this.readings() ?? []);
   private subscription?: Subscription;
@@ -223,7 +224,7 @@ export class AssetCardComponent implements OnInit, OnDestroy {
   readonly disk = computed(() => this.latest().at(-1)?.diskUsage ?? null);
 
   readonly reading = computed(() =>
-    readingStatus(this.asset().status, this.readings(), this.checkedAt()),
+    readingStatus(this.asset().status, this.readings(), this.checkedAt(), this.pollFailed()),
   );
 
   readonly cpuSeries = computed(() => this.latest().map((s) => s.cpuUsage));
@@ -241,7 +242,9 @@ export class AssetCardComponent implements OnInit, OnDestroy {
       .history$(this.asset().id)
       .subscribe((snapshots) => {
         this.checkedAt.set(Date.now());
-        this.readings.set(snapshots ?? []);
+        this.pollFailed.set(snapshots === null);
+        // Keep the last good readings when a request fails.
+        if (snapshots !== null) this.readings.set(snapshots);
       });
   }
 

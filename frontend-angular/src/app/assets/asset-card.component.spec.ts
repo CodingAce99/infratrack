@@ -197,6 +197,23 @@ describe('AssetCardComponent', () => {
       expect(state).toBe('paused');
     });
 
+    it('keeps the last readings when a request fails, and does not blame SSH', () => {
+      metricService.history$ = (_) => of([reading(2), reading(1)], null);
+      const fixture = setup({ asset });
+      const el = fixture.debugElement.query(By.css('[data-testid="reading-status"]'));
+
+      expect(el.nativeElement.textContent).toContain('Readings unavailable');
+      expect(
+        fixture.debugElement.query(By.css('[data-testid="gauge-value"]')).nativeElement.textContent.trim(),
+      ).toBe('10%');
+    });
+
+    it('never shows an invalid date as a fresh reading', () => {
+      const { text, state } = status([{ ...reading(1), collectedAt: 'not-a-date' }]);
+      expect(text).not.toContain('NaN');
+      expect(state).toBe('warning');
+    });
+
     it('does not warn while the first request is still pending', () => {
       metricService.history$ = (_) => NEVER;
       const el = setup({ asset }).debugElement.query(By.css('[data-testid="reading-status"]'));

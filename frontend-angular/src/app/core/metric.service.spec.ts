@@ -44,7 +44,7 @@ describe('MetricService', () => {
 
   it('fetches the initial metrics history immediately on subscribe', fakeAsync(() => {
     let last: MetricSnapshot[] = [];
-    const sub = service.history$('a-1').subscribe((data) => (last = [...data]));
+    const sub = service.history$('a-1').subscribe((data) => (last = [...data!]));
 
     // Fire the initial timer(0) emission so HttpClient issues the GET.
     tick(0);
@@ -62,7 +62,7 @@ describe('MetricService', () => {
 
   it('emits snapshots oldest first although the API returns newest first', fakeAsync(() => {
     let last: MetricSnapshot[] = [];
-    const sub = service.history$('a-1').subscribe((data) => (last = [...data]));
+    const sub = service.history$('a-1').subscribe((data) => (last = [...data!]));
 
     tick(0);
     httpMock.expectOne(historyUrl('a-1')).flush([
@@ -81,7 +81,7 @@ describe('MetricService', () => {
   it('polls the same history endpoint on a 60-second cadence', fakeAsync(() => {
     const captures: number[][] = [];
     const sub = service.history$('a-1').subscribe((data) => {
-      captures.push(data.map((s) => s.cpuUsage));
+      captures.push(data!.map((s) => s.cpuUsage));
     });
 
     // initial fetch
@@ -111,8 +111,8 @@ describe('MetricService', () => {
     let lastA: MetricSnapshot[] = [];
     let lastB: MetricSnapshot[] = [];
 
-    const subA = service.history$('a-1').subscribe((d) => (lastA = [...d]));
-    const subB = service.history$('a-2').subscribe((d) => (lastB = [...d]));
+    const subA = service.history$('a-1').subscribe((d) => (lastA = [...d!]));
+    const subB = service.history$('a-2').subscribe((d) => (lastB = [...d!]));
 
     // Each stream emits its own initial GET.
     tick(0);
@@ -133,7 +133,7 @@ describe('MetricService', () => {
 
   it('surfaces an empty history as a safe empty array (no crash)', fakeAsync(() => {
     let last: MetricSnapshot[] = [];
-    const sub = service.history$('a-1').subscribe((d) => (last = [...d]));
+    const sub = service.history$('a-1').subscribe((d) => (last = [...d!]));
 
     tick(0);
     httpMock.expectOne(historyUrl('a-1')).flush([]);
@@ -146,9 +146,9 @@ describe('MetricService', () => {
     discardPeriodicTasks();
   }));
 
-  it('emits an empty list on backend error instead of propagating the failure', fakeAsync(() => {
-    let last: MetricSnapshot[] = [];
-    const sub = service.history$('a-1').subscribe((d) => (last = [...d]));
+  it('emits null on backend error, distinct from an empty history, and keeps polling', fakeAsync(() => {
+    let last: MetricSnapshot[] | null = [];
+    const sub = service.history$('a-1').subscribe((d) => (last = d));
 
     tick(0);
     httpMock
@@ -156,7 +156,12 @@ describe('MetricService', () => {
       .flush({ error: 'boom' }, { status: 500, statusText: 'Server Error' });
     flushMicrotasks();
 
-    expect(last).toEqual([]);
+    expect(last).toBeNull();
+
+    tick(60_000);
+    httpMock.expectOne(historyUrl('a-1')).flush([snapshot({ cpuUsage: 7 })]);
+    flushMicrotasks();
+    expect(last!.length).toBe(1);
 
     sub.unsubscribe();
     flushMicrotasks();

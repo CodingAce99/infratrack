@@ -17,8 +17,8 @@ export const METRIC_HISTORY_LIMIT = 20;
  *
  * Each call to `history$(assetId)` returns a freshly scheduled 60-second polling
  * observable that drives its own HTTP request, so a slow or failing asset never
- * blocks collection for another card. Backend failures are converted to an empty
- * snapshot list so the card renders a safe empty state rather than crashing.
+ * blocks collection for another card. A failed poll emits `null`, which is not the
+ * same as an empty list: the request failed, so nothing is known about the asset.
  */
 @Injectable({ providedIn: 'root' })
 export class MetricService {
@@ -34,7 +34,7 @@ export class MetricService {
    *          every `METRIC_POLL_INTERVAL_MS`. Each subscription schedules its own
    *          timer — independent streams guarantee per-asset fault isolation.
    */
-  history$(assetId: string): Observable<MetricSnapshot[]> {
+  history$(assetId: string): Observable<MetricSnapshot[] | null> {
     return timer(0, METRIC_POLL_INTERVAL_MS).pipe(
       switchMap(() =>
         this.http.get<MetricSnapshot[]>(this.historyUrl(assetId)).pipe(
@@ -43,7 +43,7 @@ export class MetricService {
           map((snapshots) => [...(snapshots ?? [])].reverse()),
           catchError((err: HttpErrorResponse) => {
             this.errorSubject.next(this.toApiError(err));
-            return of<MetricSnapshot[]>([]);
+            return of(null);
           }),
         ),
       ),

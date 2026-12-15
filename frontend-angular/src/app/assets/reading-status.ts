@@ -12,17 +12,21 @@ const STALE_AFTER_MS = 3 * METRIC_POLL_INTERVAL_MS;
 /**
  * Describes how fresh the metrics of an asset are. `status` is what the user
  * configured, not whether the host answers, so this is what reveals a host that
- * stopped reporting. `readings` is `null` until the first response arrives.
+ * stopped reporting. `readings` is `null` until the first response arrives, and
+ * `failed` means the last request to the API failed, which says nothing about the host.
  */
 export function readingStatus(
   status: AssetStatus,
   readings: readonly MetricSnapshot[] | null,
   now: number,
+  failed = false,
 ): ReadingStatus {
+  if (failed) return { state: 'warning', text: 'Readings unavailable · retrying' };
   if (readings === null) return { state: 'loading', text: 'Loading readings…' };
 
   const last = readings.at(-1);
-  const age = last ? now - Date.parse(last.collectedAt) : null;
+  const elapsed = last ? now - Date.parse(last.collectedAt) : NaN;
+  const age = Number.isNaN(elapsed) ? null : elapsed;
 
   if (status !== 'ACTIVE') {
     return {
