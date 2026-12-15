@@ -30,4 +30,10 @@ public record CreateAssetRequest(
         @NotBlank(message = "Password is required")
         String password
 ) {
+    // Spring logs bodies with toString() at DEBUG level: keep the secret out of it.
+    @Override
+    public String toString() {
+        return "CreateAssetRequest{name='" + name + "', type='" + type + "', ipAddress='" + ipAddress
+                + "', username='" + username + "', password='[PROTECTED]'}";
+    }
 }

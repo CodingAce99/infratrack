@@ -10,7 +10,7 @@ public final class UserMapper {
         return new UserJpaEntity(
                 user.getId().toString(),
                 user.getUsername().toString(),
-                user.getPassword().toString(),
+                user.getPassword().getValue(),
                 user.getUserRole().name()
         );
     }
