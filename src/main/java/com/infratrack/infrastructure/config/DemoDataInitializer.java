@@ -76,10 +76,15 @@ public class DemoDataInitializer implements ApplicationRunner {
         for (int i = 0; i < READINGS; i++) {
             Instant collectedAt = now.minus(Duration.ofMinutes(READINGS - i));
             metrics.save(MetricSnapshot.reconstruct(id,
-                    cpu * (1 + 0.25 * Math.sin(i * 0.8)),
-                    memory * (1 + 0.08 * Math.sin(i * 0.5)),
-                    disk * (1 + 0.002 * i),
+                    oneDecimal(cpu * (1 + 0.15 * Math.sin(i * 0.8) + 0.1 * Math.sin(i * 2.3))),
+                    oneDecimal(memory * (1 + 0.04 * Math.sin(i * 0.5) + 0.03 * Math.sin(i * 1.7))),
+                    oneDecimal(disk * (1 + 0.002 * i)),
                     collectedAt));
         }
+    }
+
+    // Same precision as the readings collected over SSH.
+    private static double oneDecimal(double value) {
+        return Math.round(value * 10) / 10.0;
     }
 }

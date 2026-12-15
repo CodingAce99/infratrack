@@ -67,7 +67,8 @@ class DemoDataTest {
         for (Asset asset : assets.findAllAssets()) {
             var history = metrics.findLatestByAssetId(asset.getId(), 50);
 
-            assertThat(history).hasSize(20);
+            assertThat(history).hasSize(20)
+                    .allSatisfy(m -> assertThat(String.valueOf(m.cpuUsage())).matches("\\d+\\.\\d"));
             assertThat(history.getFirst().collectedAt())
                     .isBetween(Instant.now().minus(Duration.ofMinutes(3)), Instant.now());
         }
