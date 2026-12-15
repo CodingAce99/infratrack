@@ -44,6 +44,16 @@ class ActuatorSecurityDemoTest {
     }
 
     @Test
+    @DisplayName("API documentation is public in demo and declares the Bearer token")
+    void apiDocsArePublicInDemo() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/v1/assets']").exists())
+                .andExpect(jsonPath("$.components.securitySchemes.bearer.scheme").value("bearer"));
+        mockMvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk());
+    }
+
+    @Test
     @DisplayName("GET /actuator/prometheus returns 200 without auth token under secured chain")
     void prometheusIsPublicUnderSecuredChain() throws Exception {
         mockMvc.perform(get("/actuator/prometheus"))

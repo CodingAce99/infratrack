@@ -60,13 +60,17 @@ management:
       # When multiple services report to one Prometheus, this tag lets you filter.
       application: ${spring.application.name}
 
+# API documentation: off unless a profile enables it
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
 # Custom application properties
 infratrack:
   encryption:
     key: ${INFRATRACK_ENCRYPTION_KEY}
-  security:
-    encryption:
-      enabled: true
   ssh:
     connection:
       timeout-seconds: 10

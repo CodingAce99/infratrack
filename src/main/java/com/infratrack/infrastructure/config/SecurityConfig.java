@@ -126,6 +126,8 @@ public class SecurityConfig {
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/login").permitAll()
                         .requestMatchers("/actuator/**").permitAll()
+                        // Served only where springdoc is enabled (dev and demo); 404 in prod.
+                        .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/assets/**").hasAnyRole("ADMIN", "VIEWER")
                         .requestMatchers("/api/v1/assets/**").hasRole("ADMIN")
                         .anyRequest().authenticated()
