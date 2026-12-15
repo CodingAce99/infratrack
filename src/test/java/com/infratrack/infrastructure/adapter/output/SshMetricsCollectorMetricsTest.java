@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.time.Duration;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -41,7 +42,7 @@ class SshMetricsCollectorMetricsTest {
      * This lets us verify the success counter path without a running SSH server.
      */
     private SshMetricsCollector successCollector() {
-        return new SshMetricsCollector(22, meterRegistry) {
+        return new SshMetricsCollector(22, Duration.ofSeconds(1), meterRegistry) {
             @Override
             protected MetricSnapshot doCollect(Asset asset) throws IOException {
                 return MetricSnapshot.of(asset.getId(), 50.0, 60.0, 70.0);
@@ -56,7 +57,7 @@ class SshMetricsCollectorMetricsTest {
      * localhost:22 assumption with a deterministic failure path.
      */
     private SshMetricsCollector failureCollector() {
-        return new SshMetricsCollector(22, meterRegistry) {
+        return new SshMetricsCollector(22, Duration.ofSeconds(1), meterRegistry) {
             @Override
             protected MetricSnapshot doCollect(Asset asset) throws IOException {
                 throw new IOException("simulated SSH connection failure");
@@ -70,7 +71,7 @@ class SshMetricsCollectorMetricsTest {
      * (e.g. {@link IllegalArgumentException} from malformed command output).
      */
     private SshMetricsCollector uncheckedFailureCollector() {
-        return new SshMetricsCollector(22, meterRegistry) {
+        return new SshMetricsCollector(22, Duration.ofSeconds(1), meterRegistry) {
             @Override
             protected MetricSnapshot doCollect(Asset asset) throws IOException {
                 throw new IllegalArgumentException("simulated parse failure");

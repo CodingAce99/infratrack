@@ -52,7 +52,8 @@ management:
         # Enables /actuator/health/liveness and /actuator/health/readiness.
         # The Docker healthcheck uses /actuator/health (parent) which still works.
         enabled: true
-      show-details: always
+      # Public endpoint: show only UP or DOWN, not the database type or disk paths.
+      show-details: never
   metrics:
     tags:
       # Adds application="infratrack" to every metric emitted by this instance.
@@ -68,6 +69,6 @@ infratrack:
       enabled: true
   ssh:
     connection:
-      timeout-seconds: 30
+      timeout-seconds: 10
   monitoring:
     interval-seconds: 60

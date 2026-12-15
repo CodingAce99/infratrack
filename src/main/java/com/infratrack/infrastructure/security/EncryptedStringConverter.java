@@ -9,6 +9,7 @@ import javax.crypto.Cipher;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.Base64;
@@ -31,12 +32,28 @@ public class EncryptedStringConverter implements AttributeConverter<String, Stri
     private static final String KEY_ALGORITHM   = "AES";
     private static final int    GCM_TAG_LENGTH  = 128; // bits
     private static final int    GCM_IV_LENGTH   = 12;  // bytes
+    private static final int    KEY_LENGTH      = 32;  // bytes: AES-256
 
     private final SecretKey secretKey;
 
     public EncryptedStringConverter(@Value("${infratrack.encryption.key}") String base64Key) {
-        byte[] keyBytes = Base64.getDecoder().decode(base64Key);
-        this.secretKey = new SecretKeySpec(keyBytes, KEY_ALGORITHM);
+        this.secretKey = new SecretKeySpec(decodeKey(base64Key), KEY_ALGORITHM);
+    }
+
+    // Fails at startup. AES also accepts 16 and 24 bytes, so a shorter key would silently
+    // weaken the encryption, and any other length would only fail when saving an asset.
+    private static byte[] decodeKey(String base64Key) {
+        byte[] key;
+        try {
+            key = Base64.getDecoder().decode(base64Key);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException("INFRATRACK_ENCRYPTION_KEY is not valid Base64");
+        }
+        if (key.length != KEY_LENGTH) {
+            throw new IllegalStateException("INFRATRACK_ENCRYPTION_KEY must decode to " + KEY_LENGTH
+                    + " bytes, but has " + key.length + ". Generate one with: openssl rand -base64 32");
+        }
+        return key;
     }
 
     /**
@@ -54,7 +71,7 @@ public class EncryptedStringConverter implements AttributeConverter<String, Stri
             byte[] iv = generateIv();
             Cipher cipher = Cipher.getInstance(ALGORITHM);
             cipher.init(Cipher.ENCRYPT_MODE, secretKey, new GCMParameterSpec(GCM_TAG_LENGTH, iv));
-            byte[] ciphertext = cipher.doFinal(attribute.getBytes());
+            byte[] ciphertext = cipher.doFinal(attribute.getBytes(StandardCharsets.UTF_8));
 
             byte[] encrypted = new byte[iv.length + ciphertext.length];
             System.arraycopy(iv, 0, encrypted, 0, iv.length);
@@ -86,7 +103,7 @@ public class EncryptedStringConverter implements AttributeConverter<String, Stri
             cipher.init(Cipher.DECRYPT_MODE, secretKey, new GCMParameterSpec(GCM_TAG_LENGTH, iv));
             byte[] plaintext = cipher.doFinal(ciphertext);
 
-            return new String(plaintext);
+            return new String(plaintext, StandardCharsets.UTF_8);
         } catch (Exception e) {
             throw new RuntimeException("Error decrypting field value", e);
         }

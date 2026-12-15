@@ -10,6 +10,7 @@ import net.schmizz.sshj.connection.channel.direct.Session;
 import net.schmizz.sshj.transport.verification.PromiscuousVerifier;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -17,10 +18,12 @@ import java.util.regex.Pattern;
 public class SshMetricsCollector implements MetricsCollector {
 
     private final int sshPort;
+    private final Duration timeout;
     private final MeterRegistry meterRegistry;
 
-    public SshMetricsCollector(int sshPort, MeterRegistry meterRegistry) {
+    public SshMetricsCollector(int sshPort, Duration timeout, MeterRegistry meterRegistry) {
         this.sshPort = sshPort;
+        this.timeout = timeout;
         this.meterRegistry = meterRegistry;
     }
 
@@ -37,6 +40,10 @@ public class SshMetricsCollector implements MetricsCollector {
         SSHClient ssh = new SSHClient();
         try {
             ssh.addHostKeyVerifier(new PromiscuousVerifier()); // no host key verification - acceptable for demo
+            // Without these, a host that accepts the connection and never answers would
+            // hold one thread and one socket per collection cycle, forever.
+            ssh.setConnectTimeout((int) timeout.toMillis());
+            ssh.setTimeout((int) timeout.toMillis());
             ssh.connect(ip.getValue(), sshPort);
             ssh.authPassword(
                     asset.getCredentials().getUsername(),
