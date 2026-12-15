@@ -48,6 +48,11 @@ infratrack:
     mock:
       enabled: false
   
+  # Primer administrador: solo se crea si no existe ningún usuario
+  admin:
+    username: ${INFRATRACK_ADMIN_USERNAME:admin}
+    password: ${INFRATRACK_ADMIN_PASSWORD:}
+
   # Demo mode deshabilitado
   demo:
     enabled: false

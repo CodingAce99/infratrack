@@ -24,6 +24,10 @@ spring:
       ddl-auto: validate # Validar esquema, no modificar
     show-sql: true
 
+  # Demo users (admin / viewer) live in their own folder, loaded only by this profile
+  flyway:
+    locations: classpath:db/migration,classpath:db/demo
+
 # Cifrado habilitado con clave por defecto (cambiar en prod)
 infratrack:
   encryption:
@@ -44,6 +48,8 @@ infratrack:
   demo:
     enabled: true
     generate-sample-data: true
+    # SSH container of docker-compose: "localhost" from the host, its service name inside Docker
+    ssh-host: ${INFRATRACK_DEMO_SSH_HOST:localhost}
 
   # JWT clave para demo, en producción debe ser segura y no hardcodeada
   jwt:

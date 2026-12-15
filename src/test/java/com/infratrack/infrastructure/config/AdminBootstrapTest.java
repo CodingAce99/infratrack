@@ -1,0 +1,54 @@
+package com.infratrack.infrastructure.config;
+
+import com.infratrack.application.port.output.UserRepository;
+import com.infratrack.infrastructure.adapter.output.BCryptPasswordEncoderAdapter;
+import com.infratrack.infrastructure.persistence.SpringDataUserRepository;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@DisplayName("AdminBootstrap")
+class AdminBootstrapTest {
+
+    private final SpringDataUserRepository storedUsers = mock(SpringDataUserRepository.class);
+    private final UserRepository userRepository = mock(UserRepository.class);
+
+    private AdminBootstrap bootstrap(String password) {
+        return new AdminBootstrap(storedUsers, userRepository, new BCryptPasswordEncoderAdapter(), "admin", password);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "   ", "short"})
+    @DisplayName("stops startup when there are no users and the password is missing or short")
+    void rejectsWeakPassword(String password) {
+        assertThatThrownBy(() -> bootstrap(password).run(null))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("INFRATRACK_ADMIN_PASSWORD");
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("rejects passwords over the 72 bytes BCrypt supports")
+    void rejectsTooLongPassword() {
+        assertThatThrownBy(() -> bootstrap("ñ".repeat(40)).run(null))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    @DisplayName("never changes existing users, so the password can be removed after the first start")
+    void leavesExistingUsersAlone() {
+        when(storedUsers.count()).thenReturn(1L);
+
+        assertThatCode(() -> bootstrap("").run(null)).doesNotThrowAnyException();
+        verify(userRepository, never()).save(any());
+    }
+}
