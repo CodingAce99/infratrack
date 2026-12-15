@@ -187,7 +187,7 @@ export function canManageAssets(user: AuthUser | null, authRequired: boolean): b
       (created)="onCreated($event)"
     />
   `,
-  styleUrl: './dashboard.component.css',
+  styleUrls: ['../shared/page.css', './dashboard.component.css'],
 })
 export class DashboardComponent implements OnInit, OnDestroy {
   private readonly assetService = inject(AssetService);
@@ -334,7 +334,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
       event.preventDefault();
       search.nativeElement.focus();
     }
-    if (event.key === 'Escape' && !typing && this.selection()?.tab === 'metrics') this.closePanel();
+    if (event.key === 'Escape' && !typing && this.selection()?.tab !== 'settings') this.closePanel();
   }
 
   private onApiError(err: ApiError): void {

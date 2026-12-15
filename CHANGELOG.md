@@ -2,6 +2,22 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] - 2026-12-15
+
+Activity log. The existing endpoints do not change. The database gets one new table (`V4`).
+
+### Added
+
+- **Activity** page: who added, changed or deleted an asset, with the values before and after, and the interruptions and recoveries found by monitoring. It can be filtered by kind and by asset.
+- **Activity** tab in the panel of each asset.
+- `GET /api/v1/activity`, for any authenticated user. Credentials are never recorded.
+- Sample activity in the demo.
+
+### Changed
+
+- Saving the same status or address again no longer publishes a domain event.
+- In the demo, the sample readings of paused assets end when they were paused.
+
 ## [1.1.0] - 2026-12-15
 
 New dashboard. The API and the database do not change.

@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
+import { provideRouter, Router } from '@angular/router';
 
 import { AuthUser } from '../core/models';
 import { HeaderComponent } from './header.component';
@@ -15,6 +16,7 @@ describe('HeaderComponent', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [HeaderComponent],
+      providers: [provideRouter([{ path: 'activity', children: [] }])],
     }).compileComponents();
   });
 
@@ -61,6 +63,17 @@ describe('HeaderComponent', () => {
 
     expect(fixture.debugElement.query(By.css('[data-testid="current-user"]'))).toBeNull();
     expect(fixture.debugElement.query(By.css('[data-testid="logout-button"]'))).toBeNull();
+  });
+
+  it('marks the current page', async () => {
+    const fixture = setup();
+    await TestBed.inject(Router).navigateByUrl('/activity');
+    fixture.detectChanges();
+    const current = (id: string) =>
+      fixture.nativeElement.querySelector(`[data-testid="${id}"]`).getAttribute('aria-current');
+
+    expect(current('nav-activity')).toBe('page');
+    expect(current('nav-infrastructure')).toBeNull();
   });
 
   it('emits logout when the logout button is clicked', () => {

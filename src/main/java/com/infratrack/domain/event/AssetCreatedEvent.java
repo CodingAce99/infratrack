@@ -2,37 +2,30 @@ package com.infratrack.domain.event;
 
 import com.infratrack.domain.model.AssetId;
 import com.infratrack.domain.model.AssetType;
+import com.infratrack.domain.model.IpAddress;
 
 import java.time.Instant;
 import java.util.Objects;
 
-/**
- * Domain event: an Asset was successfully created and persisted.
- *
- * <p>This is a plain Java record — no Spring, no JPA, no framework.
- * It captures the minimum information listeners need to react:
- * which asset, what type, and when it happened.
- *
- * <p>Published by AssetService after a successful repository save.
- * Consumed by any infrastructure adapter that registers a listener.
- */
+/** An asset was added to the inventory. */
 public record AssetCreatedEvent(
         AssetId assetId,
+        String assetName,
         AssetType assetType,
+        IpAddress address,
         Instant occurredOn
-) {
-    // Compact constructor - validation without repeating field assignments
+) implements AssetEvent {
+
     public AssetCreatedEvent {
         Objects.requireNonNull(assetId, "assetId cannot be null");
+        Objects.requireNonNull(assetName, "assetName cannot be null");
         Objects.requireNonNull(assetType, "assetType cannot be null");
+        Objects.requireNonNull(address, "address cannot be null");
         Objects.requireNonNull(occurredOn, "occurredOn cannot be null");
     }
 
-    /**
-     * Factory method — the canonical way to create this event.
-     * Captures "now" automatically so callers don't have to supply the timestamp.
-     */
-    public static AssetCreatedEvent of(AssetId assetId, AssetType assetType) {
-        return new AssetCreatedEvent(assetId, assetType, Instant.now());
+    /** Records the event at the current time. */
+    public static AssetCreatedEvent of(AssetId assetId, String assetName, AssetType assetType, IpAddress address) {
+        return new AssetCreatedEvent(assetId, assetName, assetType, address, Instant.now());
     }
 }

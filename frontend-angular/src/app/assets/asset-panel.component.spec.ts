@@ -1,7 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
+import { of } from 'rxjs';
 
 import { AssetService } from '../core/asset.service';
+import { ActivityService } from '../core/activity.service';
+import { ACTIVITY_SERVICE_PROVIDER, activityEntry } from '../testing/activity-service.mock';
 import { Asset, AssetServiceMock } from '../testing/asset-service.mock';
 import { AssetPanelComponent } from './asset-panel.component';
 
@@ -14,7 +17,7 @@ describe('AssetPanelComponent', () => {
   });
 
   function setup(inputs: Record<string, unknown> = {}) {
-    TestBed.configureTestingModule({ providers: [{ provide: AssetService, useClass: AssetServiceMock }] });
+    TestBed.configureTestingModule({ providers: [{ provide: AssetService, useClass: AssetServiceMock }, ACTIVITY_SERVICE_PROVIDER] });
     const fixture = TestBed.createComponent(AssetPanelComponent);
     fixture.componentRef.setInput('asset', asset);
     for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
@@ -47,6 +50,20 @@ describe('AssetPanelComponent', () => {
     plot.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
     fixture.detectChanges();
     expect(fixture.debugElement.queryAll(By.css('[data-testid="chart-tip"]')).length).toBe(3);
+  });
+
+  it('shows the history of the asset to every user', () => {
+    TestBed.configureTestingModule({ providers: [ACTIVITY_SERVICE_PROVIDER] });
+    const latest = spyOn(TestBed.inject(ActivityService), 'latest$').and.returnValue(of([activityEntry()]));
+    const fixture = TestBed.createComponent(AssetPanelComponent);
+    fixture.componentRef.setInput('asset', asset);
+    fixture.componentRef.setInput('tab', 'activity');
+    fixture.detectChanges();
+
+    expect(latest).toHaveBeenCalledWith('a-1');
+    expect(fixture.nativeElement.querySelector('app-activity-list').textContent).toContain('Added to the inventory');
+    expect(fixture.nativeElement.querySelector('app-activity-list').textContent).not.toContain('web-server-01');
+    expect(fixture.nativeElement.querySelector('[data-testid="tab-settings"]')).toBeNull();
   });
 
   it('shows the settings only to users who can manage assets', () => {

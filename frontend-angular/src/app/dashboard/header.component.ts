@@ -1,27 +1,44 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 
+import { RouterLink, RouterLinkActive } from '@angular/router';
+
 import { AuthUser } from '../core/models';
 import { BrandMarkComponent } from '../shared/brand-mark.component';
 
 /**
- * Top bar: brand, connection with the API, and the current session. Presentational: it
+ * Top bar: brand, pages, connection with the API, and the current session. Presentational: it
  * receives the session through inputs and never reads `AuthService`.
  */
 @Component({
   selector: 'app-header',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [BrandMarkComponent],
+  imports: [BrandMarkComponent, RouterLink, RouterLinkActive],
   template: `
     <header class="header" data-testid="dashboard-header">
       <div class="header__inner">
         <app-brand-mark />
+        <nav class="header__nav" aria-label="Main">
+          <a
+            routerLink="/"
+            routerLinkActive="is-current"
+            ariaCurrentWhenActive="page"
+            [routerLinkActiveOptions]="{ exact: true }"
+            data-testid="nav-infrastructure"
+          >Infrastructure</a>
+          <a
+            routerLink="/activity"
+            routerLinkActive="is-current"
+            ariaCurrentWhenActive="page"
+            data-testid="nav-activity"
+          >Activity</a>
+        </nav>
         <span
           class="header__connection"
           role="status"
           data-testid="connection-indicator"
           [attr.data-connected]="isConnected()"
-        >{{ isConnected() ? 'Connected' : 'Connection lost' }}</span>
+        ><span class="header__connection-text">{{ isConnected() ? 'Connected' : 'Connection lost' }}</span></span>
 
         @if (user(); as u) {
           <span class="header__user" data-testid="current-user">
@@ -55,11 +72,33 @@ import { BrandMarkComponent } from '../shared/brand-mark.component';
         margin: 0 auto;
         padding: 0 var(--spacing-xl);
       }
+      .header__nav {
+        display: flex;
+        align-self: stretch;
+        gap: 22px;
+        margin-right: auto;
+        margin-left: 12px;
+      }
+      .header__nav a {
+        display: flex;
+        align-items: center;
+        border-bottom: 2px solid transparent;
+        border-top: 2px solid transparent;
+        color: var(--text-muted);
+        font-size: 0.875rem;
+        text-decoration: none;
+      }
+      .header__nav a:hover {
+        color: var(--text-primary);
+      }
+      .header__nav a.is-current {
+        border-bottom-color: var(--accent);
+        color: var(--text-primary);
+      }
       .header__connection {
         display: inline-flex;
         align-items: center;
         gap: 7px;
-        margin-right: auto;
         font-size: 0.8125rem;
         color: var(--text-muted);
       }
@@ -91,13 +130,26 @@ import { BrandMarkComponent } from '../shared/brand-mark.component';
           gap: 12px;
           padding: 0 var(--spacing-md);
         }
-        .header__role {
-          display: none;
+        .header__nav {
+          gap: 16px;
+          margin-left: 0;
         }
-      }
-      @media (max-width: 23rem) {
         .header__user {
           display: none;
+        }
+        /* The dot stays; the words are still read by screen readers */
+        .header__connection-text {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          overflow: hidden;
+          clip-path: inset(50%);
+        }
+      }
+      @media (max-width: 26rem) {
+        app-brand-mark {
+          width: 18px;
+          overflow: hidden;
         }
       }
     `,

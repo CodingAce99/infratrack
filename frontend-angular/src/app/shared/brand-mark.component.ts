@@ -22,6 +22,9 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
         font-size: 1rem;
         font-weight: 600;
       }
+      svg {
+        flex: none;
+      }
     `,
   ],
 })

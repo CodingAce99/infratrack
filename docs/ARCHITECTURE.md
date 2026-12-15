@@ -19,7 +19,7 @@ Changing an asset's status, `PUT /api/v1/assets/{id}/status`:
 1. `MdcCorrelationFilter` assigns a correlation ID, which appears in every log line of the request.
 2. `JwtAuthenticationFilter` validates the token and sets the role. `SecurityConfig` requires ADMIN for writes.
 3. `AssetRestController` validates the body and calls the `ManageAssetUseCase` port.
-4. `AssetService` loads the asset, applies the change, saves it and publishes `AssetStatusChangedEvent`.
+4. `AssetService` loads the asset, applies the change, saves it and publishes `AssetStatusChangedEvent`. `ActivityEventListener` receives it in the same thread and writes one line, with the user, to the activity log.
 5. `JpaAssetRepository` converts the domain object to a JPA entity. `EncryptedStringConverter` encrypts the password column.
 6. The controller returns `AssetResponse`, which has no password field.
 

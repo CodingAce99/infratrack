@@ -10,6 +10,7 @@ import {
   viewChild,
 } from '@angular/core';
 
+import { AssetActivityComponent } from '../activity/asset-activity.component';
 import { ASSET_TYPE_LABELS, Asset, MetricSnapshot } from '../core/models';
 import { assetHealth } from '../fleet/asset-health';
 import { AssetReadings, NO_READINGS } from '../fleet/fleet-readings';
@@ -20,10 +21,10 @@ import { AssetTypeIconComponent } from './asset-type-icon.component';
 import { EditAssetPanelComponent } from './edit-asset-panel.component';
 import { StatusBadgeComponent } from './status-badge.component';
 
-export type PanelTab = 'metrics' | 'settings';
+export type PanelTab = 'metrics' | 'activity' | 'settings';
 
 /**
- * Detail of one asset: large charts and, for administrators, its settings. It sits beside
+ * Detail of one asset: large charts, its history and, for administrators, its settings. It sits beside
  * the list on wide screens and covers it on narrow ones. The dashboard creates one instance
  * per asset, so a half-filled form can never be saved on a different asset.
  */
@@ -32,6 +33,7 @@ export type PanelTab = 'metrics' | 'settings';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    AssetActivityComponent,
     AssetTypeIconComponent,
     EditAssetPanelComponent,
     MetricChartComponent,
@@ -51,22 +53,28 @@ export type PanelTab = 'metrics' | 'settings';
         </button>
       </header>
 
-      @if (canManage()) {
-        <div class="panel__tabs" role="group" aria-label="Sections">
-          <button
-            type="button"
-            data-testid="tab-metrics"
-            [attr.aria-pressed]="tab() === 'metrics'"
-            (click)="tabChange.emit('metrics')"
-          >Metrics</button>
+      <div class="panel__tabs" role="group" aria-label="Sections">
+        <button
+          type="button"
+          data-testid="tab-metrics"
+          [attr.aria-pressed]="tab() === 'metrics'"
+          (click)="tabChange.emit('metrics')"
+        >Metrics</button>
+        <button
+          type="button"
+          data-testid="tab-activity"
+          [attr.aria-pressed]="tab() === 'activity'"
+          (click)="tabChange.emit('activity')"
+        >Activity</button>
+        @if (canManage()) {
           <button
             type="button"
             data-testid="tab-settings"
             [attr.aria-pressed]="tab() === 'settings'"
             (click)="tabChange.emit('settings')"
           >Settings</button>
-        </div>
-      }
+        }
+      </div>
 
       <div class="panel__body">
         @if (tab() === 'settings' && canManage()) {
@@ -76,6 +84,8 @@ export type PanelTab = 'metrics' | 'settings';
             (deleted)="deleted.emit()"
             (cancel)="tabChange.emit('metrics')"
           />
+        } @else if (tab() === 'activity') {
+          <app-asset-activity [assetId]="asset().id" />
         } @else {
           <dl class="facts">
             <div><dt>Type</dt><dd>{{ typeLabel() }}</dd></div>

@@ -45,6 +45,27 @@ export interface UpdateCredentialsRequest {
   password: string;
 }
 
+export type ActivityType =
+  | 'CREATED'
+  | 'DELETED'
+  | 'STATUS_CHANGED'
+  | 'ADDRESS_CHANGED'
+  | 'CREDENTIALS_CHANGED'
+  | 'STOPPED_REPORTING'
+  | 'RESUMED_REPORTING';
+
+/** One line of the activity log. `actor` is null when monitoring found the event. */
+export interface ActivityEntry {
+  assetId: string;
+  assetName: string;
+  type: ActivityType;
+  previousValue: string | null;
+  newValue: string | null;
+  downtimeSeconds: number | null;
+  actor: string | null;
+  occurredAt: string;
+}
+
 /** Credentials submitted to the login API. */
 export interface LoginRequest {
   username: string;
